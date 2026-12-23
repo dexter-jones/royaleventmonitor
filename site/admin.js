@@ -5,7 +5,7 @@
   const PAGES = [
     ['tracker', 'Match Tracker', 'The queue-status button (next-match box or Q key).'],
     ['pitmap', 'Pit Map', 'Pit layouts the app saves for your team.'],
-    ['data', 'Data', 'Pick list marks (taken / do not pick).'],
+    ['data', 'Data', 'Pick list order, notes and marks, pit scouting, QRScout and other imported entries.'],
     ['schedule', 'Schedule', 'Drive team, pit shifts, scouting schedule and people.'],
     ['tasks', 'Pit Tasks', 'Checklist, fix list and reminders (including the checklist column on the Match Tracker).'],
     ['batteries', 'Batteries', 'Battery log, charging and imports.'],
@@ -14,11 +14,11 @@
     ['team', 'Team Hub', 'Team messages. Pit, sign-out and removal are always admin-only.']
   ];
   const VIEW_PAGE = { match:'tracker', pit:'pitmap', scout:'data', drive:'schedule', chk:'tasks', bat:'batteries', bot:'robot', show:'showcase', team:'team' };
-  const KEY_PAGE = { 'frcTracker.status.v1':'tracker', 'frcPit.layouts.v1':'pitmap', 'frcTracker.pick.v1':'data', 'frcTracker.drive.v1':'schedule', 'frcStaff.v1':'schedule', 'frcChecklist':'tasks', 'frcBatteries':'batteries', 'frcTracker.robot.v1':'robot', 'frcTracker.show.v1':'showcase' };
-  const AREA = { 'frcTracker.status.v1':'Queue status', 'frcTracker.pick.v1':'Scouting picks', 'frcTracker.drive.v1':'Drive team', 'frcStaff.v1':'Schedule', frcChecklist:'Pit tasks', frcBatteries:'Batteries', 'frcPit.layouts.v1':'Pit layouts', 'frcTracker.robot.v1':'Robot sheet', 'frcTracker.show.v1':'Showcase', __shared:'Settings', __team:'Team tools' };
+  const KEY_PAGE = { 'frcTracker.status.v1':'tracker', 'frcPit.layouts.v1':'pitmap', 'frcTracker.pick.v1':'data', 'frcTracker.qrscout.v1':'data', 'frcTracker.scoutApps.v1':'data', 'frcTracker.otherApp.v1':'data', 'frcTracker.pitScout.v1':'data', 'frcTracker.drive.v1':'schedule', 'frcStaff.v1':'schedule', 'frcChecklist':'tasks', 'frcBatteries':'batteries', 'frcTracker.robot.v1':'robot', 'frcTracker.show.v1':'showcase' };
+  const AREA = { 'frcTracker.status.v1':'Queue status', 'frcTracker.pick.v1':'Scouting picks', 'frcTracker.qrscout.v1':'QRScout entries', 'frcTracker.scoutApps.v1':'Scouting apps', 'frcTracker.otherApp.v1':'Imported scouting', 'frcTracker.pitScout.v1':'Pit scouting', 'frcTracker.drive.v1':'Drive team', 'frcStaff.v1':'Schedule', frcChecklist:'Pit tasks', frcBatteries:'Batteries', 'frcPit.layouts.v1':'Pit layouts', 'frcTracker.robot.v1':'Robot sheet', 'frcTracker.show.v1':'Showcase', __shared:'Settings', __team:'Team tools' };
   // pages with a controls-only lock handled here; Schedule uses its own read-only mode (teamMe().ro), Match Tracker / Pit Tasks column guard their click handlers
   const CONF = {
-    data: { el:'scoutView', block:'[data-pick]' },
+    data: { el:'scoutView', block:'[data-pick], [data-qed]' },
     tasks: { el:'ckView', all:true },
     batteries: { el:'batView', all:true, allow:'#btTabs, #btTabs *, #btChart, #btChart *, #batExp, #lgF, [data-g="more"], #btTools > summary' },
     robot: { el:'robView', block:'#rvEdit, input, textarea, select' },

@@ -6,10 +6,12 @@
   const view = document.getElementById('scoutView');
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
   const PKEY = 'frcTracker.pick.v1';
-  let pick = { ev:'', taken:{}, dnp:{} };
-  try { pick = Object.assign(pick, JSON.parse(localStorage.getItem(PKEY))); } catch {}
+  const readPick = () => { let j = null; try { j = JSON.parse(localStorage.getItem(PKEY)); } catch {} return Object.assign({ ev:'', taken:{}, dnp:{}, order:{}, notes:{} }, j); };
+  let pick = readPick();
   const savePick = () => { try { localStorage.setItem(PKEY, JSON.stringify(pick)); } catch {} };
-  syncOn(PKEY, () => { pick = Object.assign({ ev:'', taken:{}, dnp:{} }, JSON.parse(localStorage.getItem(PKEY))); if (view && !view.hidden && S.tool === 'pick') rTools(matchCtx()); }, view);
+  // the saved list for the event on screen. Nothing is written until somebody changes it, so opening another event does not wipe the team's list.
+  const freshPick = () => { pick = readPick(); if (pick.ev !== evKey()) pick = { ev:evKey(), taken:{}, dnp:{}, order:{}, notes:{} }; return pick; };
+  syncOn(PKEY, () => { pick = readPick(); if (view && !view.hidden && (S.tool === 'pick' || S.tool === 'brief')) rTools(matchCtx()); }, view);
 
   // sources and weights (saved on this device)
   const SRC = [
@@ -17,21 +19,29 @@
     { id:'sb', name:'Statbotics', what:'EPA', w:100 },
     { id:'ours', name:'Purple Warehouse', what:'Our scouts', w:80, scout:true },
     { id:'shared', name:'Purple Warehouse', what:'Other teams\u2019 scouts', w:40, scout:true },
-    { id:'tps', name:'Purple Standard', what:'Other scouting apps', w:30, scout:true }
+    { id:'tps', name:'Purple Standard', what:'Other scouting apps', w:30, scout:true },
+    // these two have their own columns (from a config or a file header), so they are kept apart from the sources above
+    { id:'qr', name:'QRScout', what:'Our scanned codes', w:60 },
+    { id:'other', get name() { return otherName(); }, what:'Imported by our team', w:60 }
   ];
+  const XIDS = ['qr', 'other'];
+  const APPOF = { tba:'tba', sb:'sb', ours:'tpw', shared:'shared', tps:'tpw', qr:'qr', other:'other' };   // which switch in Choose data sources each source follows
+  const appOn = a => !window.scoutApps || (window.scoutApps.on(a) && (a !== 'shared' || window.scoutApps.on('tpw')));
+  const otherName = () => window.scoutApps ? window.scoutApps.otherName() : 'Other app';
   const SCOUTS = SRC.filter(s => s.scout).map(s => s.id);
   const WKEY = 'frcTracker.scoutSrc.v1';
   const W = (() => { let x = {}; try { x = JSON.parse(localStorage.getItem(WKEY)) || {}; } catch {}
     SRC.forEach(s => { x[s.id] = Object.assign({ on:true, w:s.w }, x[s.id]); });
     x.past = Object.assign({ auto:true, c:60 }, x.past); return x; })();
   let wT = 0; const saveW = () => { clearTimeout(wT); wT = setTimeout(() => { try { localStorage.setItem(WKEY, JSON.stringify(W)); } catch {} }, 300); };
-  const on = id => !!W[id] && W[id].on !== false;
+  const on = id => !!W[id] && W[id].on !== false && (!APPOF[id] || appOn(APPOF[id]));
   const wt = id => on(id) ? Math.max(0, +W[id].w || 0) / 100 : 0;
 
   const S = { ctx:'', loaded:false, loading:false, loadedAt:0, t:{}, ver:0, rankName:'RP', fields:[], entries:0, skipped:0, cnt:{},
-              sort:{ k:'rank', d:1 }, filter:'', pickBy:'pow', st:{}, sig:'', panel:null, openM:null, scale:null, pts:false, c:.6, tpwOn:false };
+              sort:{ k:'rank', d:1 }, filter:'', pickBy:'pow', pickChosen:false, pickAll:false, briefM:'', st:{}, sig:'', panel:null, openM:null, scale:null, pts:false, c:.6, tpwOn:false,
+              x:{}, xm:{}, xst:{}, xraw:'', unitName:'' };
   const evKey = () => (cfg.demo ? cfg.demoEvent : cfg.event) || '';
-  const ctxKey = () => [evKey(), cfg.tpw || '', cfg.key].join('|');
+  const ctxKey = () => [evKey(), cfg.tpw || '', cfg.key, appOn('tpw'), appOn('shared'), appOn('sb'), appOn('tba')].join('|');
   const T = n => S.t[n] || (S.t[n] = { n, ents:[] });
   const nickOf = n => (S.t[n] && S.t[n].nick) || (teamCache[n] && teamCache[n].nick) || '';
   const fmt = (v, d = 1) => v == null || !isFinite(v) ? '--' : Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(d);
@@ -138,6 +148,58 @@
   const mfmt = (v, p) => { const q = p || metricPath(), f = fieldOf(q); return v == null ? '--' : q === '__overall' ? (v >= 0 ? '+' : '') + v.toFixed(2) : f && f.bool ? Math.round(v * 100) + '%' : fmt(v, v < 10 ? 1 : 0); };
   const entsOn = t => (t && t.ents ? t.ents.filter(e => wt(e.src)) : []);
 
+  // QRScout and the team's other app: entries kept on this device (and shared with the team)
+  const XALL = { k:'__overall', l:'Overall score', bool:false };
+  const XNONE = { count:0, fields:[], teams:{}, tc:-1, covered:0 };
+  const xOf = id => S.x[id] || XNONE;
+  const xName = id => id === 'qr' ? 'QRScout' : otherName();
+  const xNum = id => xOf(id).fields.filter(f => !f.bool && !f.timer);   // what the overall score is made of
+  const xField = (id, k) => k === '__overall' ? XALL : xOf(id).fields.find(f => f.k === k);
+  const xOn = id => on(id) && !!S.xm[id];   // switched on and has something to show
+  const xLabel = id => { const f = S.xm[id] && xField(id, S.xm[id]); return f ? xName(id) + ': ' + f.l : xName(id); };
+  // average of one field over a team's entries; with "before", only matches earlier than that one
+  function xVal(id, t, k = S.xm[id], before = 0) {
+    const ents = t && t.x && t.x[id];
+    if (!ents || !k) return null;
+    let s = 0, n = 0;
+    if (k === '__overall') {
+      for (const f of xNum(id)) { const st = (S.xst[id] || {})[f.k]; if (!st) continue; const v = xVal(id, t, f.k, before); if (v == null) continue; s += (v - st.m) / st.sd; n++; }
+    } else for (const e of ents) { if (before && (!e.mn || e.mn >= before)) continue; const v = e.v['$' + k]; if (v == null) continue; s += v; n++; }
+    return n ? s / n : null;
+  }
+  const xFmt = (id, v, k = S.xm[id]) => { const f = xField(id, k); return v == null ? '--' : k === '__overall' ? (v >= 0 ? '+' : '') + v.toFixed(2) : f && f.bool ? Math.round(v * 100) + '%' : fmt(v, v < 10 ? 1 : 0); };
+  const xCount = (id, t) => t && t.x && t.x[id] ? t.x[id].length : 0;
+  const xMetric = id => (cfg.xMetric || {})[id];
+  function applyExtra() {
+    S.xraw = window.scoutApps ? window.scoutApps.raw() : '';
+    S.x = {}; S.xm = {}; S.xst = {};
+    // teams only these entries know about are made only when nothing else lists the event's teams
+    Object.keys(S.t).forEach(n => { delete S.t[n].x; if (S.t[n].xOnly) delete S.t[n]; });
+    const known = Object.keys(S.t).length > 0;
+    for (const id of XIDS) {
+      if (!window.scoutApps || !appOn(id)) continue;
+      const q = S.x[id] = window.scoutApps.summary(id, evKey());
+      let covered = 0, entries = 0;
+      for (const n of Object.keys(q.teams)) {
+        if (!S.t[n]) { if (known) continue; T(n).xOnly = true; }
+        (S.t[n].x = S.t[n].x || {})[id] = q.teams[n]; covered++; entries += q.teams[n].length;
+      }
+      q.covered = covered;
+      const num = q.count === 1 ? '1 entry' : `${q.count} entries`;
+      S.st[id] = !q.count ? { txt:id === 'qr' ? (q.hasCfg ? '0 entries: add some in the QRScout tool' : 'Load your config in Choose data sources, then add entries in the QRScout tool') : '0 entries: import a file in Choose data sources', info:true }
+        : q.tc < 0 ? { txt:`${num}: choose the team number column ${id === 'qr' ? 'in the QRScout tool' : 'in Choose data sources'}`, info:true }
+        : { txt:`${num}, ${covered} ${covered === 1 ? 'team' : 'teams'} covered${entries < q.count ? ` (${q.count - entries} not matched to a team here)` : ''}${q.hasCfg ? '' : '. Load your config to name the columns'}`, info:entries < q.count || !q.hasCfg };
+    }
+    const teams = Object.values(S.t);
+    for (const id of XIDS) {
+      S.xst[id] = {};
+      xNum(id).forEach(f => { const st = stat(teams.map(t => xVal(id, t, f.k))); if (st) S.xst[id][f.k] = st; });
+      const q = xOf(id), has = k => k === '__overall' ? xNum(id).length > 0 : q.fields.some(f => f.k === k);
+      const first = q.fields.find(f => !f.bool) || q.fields[0], want = xMetric(id);
+      S.xm[id] = !q.covered ? '' : want && has(want) ? want : has('__overall') ? '__overall' : first ? first.k : '';
+    }
+  }
+
   // Purple Warehouse's own scouting table (CSV) -> the same entry shape as TPS, so ingest() handles both
   // Their columns change every season (config/scouting/<year>/index.ts formatData), so nothing here is tied to one game.
   function csvRows(t) {
@@ -194,17 +256,24 @@
   async function load() {
     const ev = evKey();
     if (!ev || !cfg.key) { S.st = { tba:{ txt:'Add an API key and an event in Settings.', bad:true } }; S.loaded = true; render(); return; }
-    S.loading = true; S.ctx = ctxKey(); render();
+    S.loading = true;
+    // a team that never switched Purple Warehouse on or off gets it on if it is already connected
+    if (window.scoutApps && window.scoutApps.stored('tpw') === undefined && !cfg.tpw && !LOCALCOPY && window.teamCall) {
+      try { window.scoutApps.setPurple(!!(await window.teamCall('/api/tpw/login')).connected); } catch {}
+    }
+    const tpwApp = appOn('tpw');
+    S.ctx = ctxKey(); render();
     const ctx = S.ctx;
     const [rk, op, tm, sb, tp, tw] = await Promise.allSettled([
       tba(`/event/${ev}/rankings`), tba(`/event/${ev}/oprs`), tba(`/event/${ev}/teams/simple`),
-      jget(`https://api-statbotics.popcornpenguins.com/v3/team_events?event=${encodeURIComponent(ev)}&limit=1000`),
-      cfg.tpw ? jget(`https://api.thepurplestandard.com/v1/entry/list/event/${encodeURIComponent(ev)}?key=${encodeURIComponent(cfg.tpw)}`) : Promise.reject({ off:true }),
-      LOCALCOPY ? Promise.reject(new Error('Not connected: only on royaleventmonitor.com (this local copy has no server)'))
+      !appOn('sb') ? Promise.reject({ off:true }) : jget(`https://api-statbotics.popcornpenguins.com/v3/team_events?event=${encodeURIComponent(ev)}&limit=1000`),
+      tpwApp && cfg.tpw ? jget(`https://api.thepurplestandard.com/v1/entry/list/event/${encodeURIComponent(ev)}?key=${encodeURIComponent(cfg.tpw)}`) : Promise.reject({ off:true }),
+      !tpwApp ? Promise.reject(new Error('Not connected')) : LOCALCOPY ? Promise.reject(new Error('Not connected: only on royaleventmonitor.com (this local copy has no server)'))
         : window.teamCall ? window.teamCall('/api/tpw/data?event=' + encodeURIComponent(ev)) : Promise.reject(new Error('Not signed in to a team'))
     ]);
     if (ctx !== ctxKey()) return;   // settings changed while loading
     S.t = {}; S.fields = []; S.entries = 0; S.skipped = 0; S.st = {};
+    S.evTeams = tm.status === 'fulfilled' && Array.isArray(tm.value) ? tm.value.map(x => String(x.team_number)) : [];
     const bad = [];
     if (tm.status === 'fulfilled') tm.value.forEach(x => { const t = T(String(x.team_number)); t.nick = x.nickname; t.name = x.name; t.city = [x.city, x.state_prov, x.country].filter(Boolean).join(', '); });
     if (rk.status === 'fulfilled') {
@@ -241,14 +310,14 @@
     // Purple Warehouse (our server signs in with the team's access token) and TPS entries
     let list = [];
     S.tpwOn = tw.status === 'fulfilled';
-    if (S.tpwOn) list = list.concat(tpwEntries(tw.value.csv));
+    if (S.tpwOn) list = list.concat(tpwEntries(tw.value.csv).filter(e => e._src !== 'shared' || appOn('shared')));
     if (tp.status === 'fulfilled') {
       const v = tp.value, l = Array.isArray(v) ? v : (v && ((v.body && v.body.entries && v.body.entries.map(x => x.entry || x)) || v.entries || v.data || v.results)) || [];
       if (Array.isArray(l)) list = list.concat(l.map(x => Object.assign({}, x, { _src:'tps' })));
     }
     ingest(list);
     const twErr = tw.status === 'rejected' ? (tw.reason && tw.reason.message) || 'error' : '';
-    const offMsg = /local copy/.test(twErr) ? 'Only on royaleventmonitor.com (this local copy has no server)' : /not connected|not signed in/i.test(twErr) ? 'Not connected (Settings > API keys)' : twErr;
+    const offMsg = /local copy/.test(twErr) ? 'Only on royaleventmonitor.com (this local copy has no server)' : /not connected|not signed in/i.test(twErr) ? 'Not connected (Choose data sources)' : twErr;
     S.st.ours = S.tpwOn ? { txt:`${S.cnt.ours || 0} entries` } : { txt:offMsg, bad:!/^Not connected|^Only on/.test(offMsg), off:true };
     S.st.shared = !S.tpwOn ? { txt:offMsg, bad:!/^Not connected|^Only on/.test(offMsg), off:true }
       : S.cnt.shared ? { txt:`${S.cnt.shared} entries` }
@@ -292,7 +361,7 @@
     if (ctx !== S.ctx) return;
     const keys = Array.from(new Set(teams.flatMap(pastKeysOf)));
     const needO = keys.filter(k => !PAST.opr[k]);
-    const needT = S.tpwOn ? keys.filter(k => !PAST.tpw[k] || (PAST.tpw[k].empty && now - PAST.tpw[k].at > 24 * 3600e3)) : [];
+    const needT = S.tpwOn ? keys.filter(k => !PAST.tpw[k] || (PAST.tpw[k].sh !== false) !== appOn('shared') || (PAST.tpw[k].empty && now - PAST.tpw[k].at > 24 * 3600e3)) : [];
     S.pastSt.total += needO.length + needT.length;
     await pool(needO, 4, async k => {
       if (ctx !== S.ctx) return;
@@ -304,14 +373,14 @@
     await pool(needT, 2, async k => {
       if (ctx !== S.ctx) return;
       const d = await window.teamCall('/api/tpw/data?event=' + encodeURIComponent(k));
-      const ents = tpwEntries(d.csv), per = {};
+      const sh = appOn('shared'), ents = tpwEntries(d.csv).filter(e => e._src !== 'shared' || sh), per = {};
       ents.forEach(e => { const n = entryTeam(e); if (!n) return; const out = {}; for (const sec of SECS) if (e[sec]) flat(e[sec], sec, out, []);
         const r = per[n] = per[n] || {}; for (const q in out) { if (out[q].t === 'b' || /^timers\./.test(q)) continue; const a2 = r[q] = r[q] || [0, 0]; a2[0] += out[q].v; a2[1]++; } });
       const t2 = {}, f2 = {};
       Object.keys(per).forEach(n => { t2[n] = {}; for (const q in per[n]) t2[n][q] = Math.round(per[n][q][0] / per[n][q][1] * 100) / 100; });
       const fieldsHere = new Set(Object.values(t2).flatMap(Object.keys));
       fieldsHere.forEach(q => { const st = stat(Object.values(t2).map(x => x[q])); if (st) f2[q] = { m:Math.round(st.m * 100) / 100, sd:Math.round(st.sd * 1000) / 1000 }; });
-      PAST.tpw[k] = ents.length ? { at:Date.now(), t:t2, f:f2 } : { at:Date.now(), empty:true };
+      PAST.tpw[k] = ents.length ? { at:Date.now(), t:t2, f:f2, sh } : { at:Date.now(), empty:true, sh };
       tick();
     });
     savePast();
@@ -336,6 +405,7 @@
   // and the result is turned back into points using the event's EPA (or OPR) spread, so alliances can be added up.
   const COMP = { tba:t => t.opr, sb:t => t.epa };
   SCOUTS.forEach(s => { COMP[s] = t => agg(t, S.metric, s); });
+  XIDS.forEach(id => { COMP[id] = t => xVal(id, t); });
   const stat = vals => { const v = vals.filter(x => x != null && isFinite(x)); if (v.length < 2) return null;
     const m = v.reduce((a, b) => a + b, 0) / v.length, sd = Math.sqrt(v.reduce((a, b) => a + (b - m) * (b - m), 0) / v.length); return sd > 1e-9 ? { m, sd } : null; };
   function autoShare() {   // how far into the event we are: 0 matches -> all past events, ~8 matches -> mostly this event
@@ -344,6 +414,7 @@
     return Math.min(.9, med / (med + 3));
   }
   function compute() {
+    applyExtra();
     const teams = Object.values(S.t);
     S.ostat = {};   // event average and spread of every field the Overall score uses (over the scouting sources that are on)
     overallFields().forEach(f => { const st = stat(teams.map(t => agg(t, f.p))); if (st) S.ostat[f.p] = st; });
@@ -354,7 +425,10 @@
     const pastO = on('tba') ? stat(teams.map(t => t.pastOpr)) : null;
     const scaleSrc = (on('sb') && stat(teams.map(t => t.epa))) ? 'sb' : (on('tba') && stat(teams.map(t => t.opr))) ? 'tba' : null;
     const scoutScale = S.metric ? stat(teams.map(t => mval(t, S.metric))) : null;   // no EPA/OPR: speak in the scouting stat's own units
-    S.scale = scaleSrc === 'sb' ? stat(teams.map(t => t.epa)) : scaleSrc === 'tba' ? stat(teams.map(t => t.opr)) : scoutScale || { m:0, sd:1 };
+    let xScale = null, xUnit = '';
+    if (!scoutScale) for (const id of XIDS) { if (xScale || !xOn(id)) continue; xScale = stat(teams.map(t => xVal(id, t))); if (xScale) xUnit = xLabel(id); }
+    S.unitName = scoutScale || (!xScale && S.metric) ? fieldOf(S.metric).label : xUnit;
+    S.scale = scaleSrc === 'sb' ? stat(teams.map(t => t.epa)) : scaleSrc === 'tba' ? stat(teams.map(t => t.opr)) : scoutScale || xScale || { m:0, sd:1 };
     S.pts = !!scaleSrc; S.scaleSrc = scaleSrc;
     S.c = W.past.auto ? autoShare() : W.past.c / 100;
     S.pastOk = teams.some(t => t.zPast != null) || !!past || !!pastO;
@@ -397,6 +471,7 @@
     const ms = sortMatches(lastMatches).filter(m => m.comp_level === 'qm' && done(m));
     const val = { tba:t => t.opr, sb:t => t.epa, past:t => t.zPast, pow:t => t.pow };
     SCOUTS.forEach(sid => { val[sid] = (t, m) => aggBefore(t, S.metric, sid, m.match_number); });
+    XIDS.forEach(id => { val[id] = (t, m) => xVal(id, t, S.xm[id], m.match_number); });
     const acc = {};
     for (const k of Object.keys(val)) {
       let ok = 0, n = 0;
@@ -414,7 +489,8 @@
   }
   const accTxt = k => { const a = S.acc && S.acc[k]; return a ? `${Math.round(a.ok / a.n * 100)}% right (${a.ok} of ${a.n})` : ''; };
   const ACC_TIP = { tba:'OPR is worked out from these same matches, so this is with hindsight.', sb:'Current EPA already includes these matches, so this is with hindsight.',
-    ours:'Uses only our scouting from matches before each one: a fair test.', shared:'Uses only other teams\u2019 scouting from matches before each one: a fair test.', tps:'Uses only entries from matches before each one: a fair test.' };
+    ours:'Uses only our scouting from matches before each one: a fair test.', shared:'Uses only other teams\u2019 scouting from matches before each one: a fair test.', tps:'Uses only entries from matches before each one: a fair test.',
+    qr:'Uses only QRScout entries from matches before each one: a fair test.', other:'Uses only imported rows from matches before each one: a fair test.' };
 
   // math
   const erf = x => { const s = Math.sign(x), a = Math.abs(x), t = 1 / (1 + .3275911 * a);
@@ -446,7 +522,7 @@
   const tn = (k, cls = '') => { const n = num(k); return `<button type="button" class="sc-tn ${cls} ${n === String(curTeam()) ? 'us' : ''}" data-team="${n}">${n}</button>`; };
 
   // source bar
-  const srcList = () => SRC.filter(s => s.id !== 'tps' || cfg.tpw || S.cnt.tps);
+  const srcList = () => SRC.filter(s => (!APPOF[s.id] || appOn(APPOF[s.id])) && (s.id !== 'tps' || cfg.tpw || S.cnt.tps));
   function share(id) {   // this source's slice of the "this event" part of the rating
     const ids = (S.avail || []).filter(k => wt(k));
     const tot = ids.reduce((a, k) => a + wt(k), 0); return tot && wt(id) ? wt(id) / tot : 0;
@@ -466,7 +542,7 @@
     const fs = fieldsOn(), p = S.metric;
     const opt = f => `<option value="${esc(f.p)}" ${f.p === p ? 'selected' : ''}>${esc(f.label)}${f.bool ? ' (yes/no)' : ''}</option>`;
     const com = fs.filter(f => !f.bool && COMMON.test(f.label)), rest = fs.filter(f => !com.includes(f));
-    const stat = `<div class="sx sx-stat"><div class="sx-top"><b>Scouting stat</b></div><div class="sx-what">What our scouting rates teams by</div>` +
+    const stat = !appOn('tpw') ? '' : `<div class="sx sx-stat"><div class="sx-top"><b>Scouting stat</b></div><div class="sx-what">What our scouting rates teams by</div>` +
       (fs.length ? `<select data-sel="metric" aria-label="Scouting stat">${overallFields().length ? `<optgroup label="Best overall">${opt(OVERALL)}</optgroup>` : ''}` +
         (com.length ? `<optgroup label="Common">${com.map(opt).join('')}</optgroup>` : '') + (rest.length ? `<optgroup label="Everything else">${rest.map(opt).join('')}</optgroup>` : '') + `</select>` +
         (p === '__overall' ? `<div class="sx-what">Every count and rating, compared with the rest of the event and averaged (${overallFields().length} fields).</div>` : '')
@@ -475,11 +551,19 @@
     const past = `<div class="sx sx-past ${S.pastOk ? '' : 'dim'}">
         <div class="sx-top"><b>Past events vs this event</b><label class="sx-auto"><input type="checkbox" data-auto ${W.past.auto ? 'checked' : ''}> Auto</label></div>
         <div class="sx-pv"><span>Past</span><input type="range" min="0" max="100" step="5" value="${c}" data-past aria-label="Share of the rating from this event"><span>This event</span></div>
-        <div class="sx-what" data-pl>${S.pastOk ? `${100 - c}% past events, ${c}% this event${W.past.auto ? ' (auto: grows as teams play more matches)' : ''}` : 'Past events come from Statbotics (EPA at the start of this event), TBA (OPR at earlier events) and Purple Warehouse (scouting at earlier events). Turn one of those on to use them.'}</div>
+        <div class="sx-what" data-pl>${S.pastOk ? `${100 - c}% past events, ${c}% this event${W.past.auto ? ' (auto: grows as teams play more matches)' : ''}` : (() => { const from = [['sb', 'Statbotics (EPA at the start of this event)'], ['tba', 'TBA (OPR at earlier events)'], ['tpw', 'Purple Warehouse (scouting at earlier events)']].filter(x => appOn(x[0])).map(x => x[1]); return from.length ? `Past events come from ${from.join(', ')}. Turn a source on to use them.` : 'No source of past events is turned on.'; })()}</div>
         <div class="sx-st info" data-pst>${pastStatus()}</div>
         ${accTxt('past') ? `<div class="sx-acc" title="How often EPA from before this event would have picked the winner of played matches here.">Past events called ${accTxt('past')}</div>` : ''}
       </div>`;
-    el.innerHTML = chips + stat + past;
+    const xstat = XIDS.filter(id => S.xm[id]).map(id => {
+      const xo = f => `<option value="${esc(f.k)}" ${f.k === S.xm[id] ? 'selected' : ''}>${esc(f.l)}${f.bool ? ' (yes/no)' : ''}</option>`;
+      return `<div class="sx sx-stat"><div class="sx-top"><b>${esc(xName(id))} stat</b></div><div class="sx-what">What ${esc(xName(id))} rates teams by</div>` +
+        `<select data-sel="x:${id}" aria-label="${esc(xName(id))} stat">${xNum(id).length ? `<optgroup label="Best overall">${xo(XALL)}</optgroup>` : ''}<optgroup label="Fields">${xOf(id).fields.map(xo).join('')}</optgroup></select>` +
+        (S.xm[id] === '__overall' ? `<div class="sx-what">Every number field except timers, compared with the rest of the event and averaged (${xNum(id).length} fields).</div>` : '') + `</div>`;
+    }).join('');
+    el.innerHTML = chips + stat + xstat + past;
+    const hint = $('saHint');
+    if (hint) hint.textContent = ['tpw', 'qr', 'other'].some(appOn) ? '' : 'No scouting app is turned on. Open Choose data sources to pick the ones your team uses.';
   }
   function pastStatus() {
     const P = S.pastSt; if (!P) return '';
@@ -501,8 +585,8 @@
     const v = !have.length ? null : f.sec === 'ratings' || f.bool ? have.reduce((a, b) => a + b, 0) / have.length : have.reduce((a, b) => a + b, 0);
     return { v, miss:vals.length - have.length };
   }
-  const unit = () => S.pts ? 'pts' : S.metric ? fieldOf(S.metric).label : 'rating';
-  const ptsLbl = () => S.pts ? 'projected points' : S.metric ? 'projected ' + fieldOf(S.metric).label : 'rating';
+  const unit = () => S.pts ? 'pts' : S.unitName || 'rating';
+  const ptsLbl = () => S.pts ? 'projected points' : S.unitName ? 'projected ' + S.unitName : 'rating';
   function teamLine(k, us) {
     const n = num(k), t = S.t[n] || {}, bits = [];
     if (on('tba') && t.rank != null) bits.push(`#${t.rank}`);
@@ -510,6 +594,7 @@
     if (on('sb') && t.epa != null) bits.push(`EPA ${fmt(t.epa)}`);
     if (on('tba') && t.opr != null) bits.push(`OPR ${fmt(t.opr)}`);
     const p = S.metric; if (p && entsOn(t).length) bits.push(`${esc(p === '__overall' ? 'Scouting' : fieldOf(p).label)} ${mfmt(mval(t, p), p)}`);
+    XIDS.forEach(id => { if (xOn(id) && xCount(id, t)) bits.push(`${esc(xLabel(id))} ${xFmt(id, xVal(id, t))}`); });
     return `<div class="sc-trow ${n === us ? 'us' : ''}">${tn(k)}<span class="sc-nick">${esc(nickOf(n))}</span><span class="sc-bits">${bits.map(b => `<span class="sc-chip">${b}</span>`).join('')}</span></div>`;
   }
   // one detailed view of a match: projected points, win chance, every team, alliance vs alliance scouting
@@ -524,7 +609,7 @@
           `<div class="sc-cbar"><span style="width:${(Math.abs(av) / tot * 100).toFixed(1)}%;background:${cv(sd.ourC)}"></span><span style="width:${(Math.abs(bv) / tot * 100).toFixed(1)}%;background:${cv(sd.oppC)}"></span></div>` +
           `<span style="color:${cv(sd.oppC)}">${mfmt(b.v, f.p)}${star(b)}</span></div></div>`;
       }).join('') + `</div><div class="sc-legend">Scouting totals per alliance (ratings are averaged). * = a team has no scouting from the sources that are on.</div>`;
-    } else cmp = `<div class="sc-legend">${LOCALCOPY ? 'Scouting comparisons need Purple Warehouse, which only works on royaleventmonitor.com.' : hasTPW() ? 'No scouting entries from the sources that are on yet.' : 'Connect Purple Warehouse in Settings > API keys to compare scouting stats here.'}</div>`;
+    } else if (appOn('tpw')) cmp = `<div class="sc-legend">${LOCALCOPY ? 'Scouting comparisons need Purple Warehouse, which only works on royaleventmonitor.com.' : hasTPW() ? 'No scouting entries from the sources that are on yet.' : 'Connect Purple Warehouse in Choose data sources to compare scouting stats here.'}</div>`;
     return `<div class="sc-vs">
         <div class="sc-sidebox" style="--c:${cv(sd.ourC)}"><div class="sc-t">${names[0]} (${sd.ourC})</div><div class="sc-pts">${S.hasPow ? fmt(A.mean, 0) : '--'}<small>${esc(ptsLbl())}</small></div>${sd.ours.map(k => teamLine(k, us)).join('')}</div>
         <div class="sc-prob"><span class="sc-mute sc-small">Win chance</span><b style="color:${p == null ? 'inherit' : `color-mix(in srgb, ${heat(p)} 62%, var(--text))`}">${pct(p)}</b>
@@ -578,8 +663,11 @@
     ['dpr', 'DPR', t => t.dpr, 1, 'tba'],
     ['tpw', null, t => mval(t), -1, 'scout'],
     ['ent', 'Scouted', t => entsOn(t).length, -1, 'scout']
-  ];
-  const colOn = c => !c[4] || (c[4] === 'pow' ? S.hasPow : c[4] === 'scout' ? SCOUTS.some(on) && fieldsOn().length : on(c[4]));
+  ].concat(...XIDS.map(id => [
+    ['x-' + id, null, t => xVal(id, t), -1, 'x:' + id],
+    ['n-' + id, null, t => xCount(id, t), -1, 'x:' + id]
+  ]));
+  const colOn = c => !c[4] || (c[4] === 'pow' ? S.hasPow : c[4] === 'scout' ? SCOUTS.some(on) && fieldsOn().length : c[4].startsWith('x:') ? xOn(c[4].slice(2)) : on(c[4]));
   function rTable(c) {
     const el = $('scTableCard'), prev = el.querySelector('.sc-scroll'), keep = prev ? prev.scrollTop : 0;
     const p = S.metric, pf = p ? fieldOf(p) : null;
@@ -587,14 +675,16 @@
     const ally = {}; if (sd) { sd.ours.forEach(k => ally[num(k)] = sd.ourC); sd.theirs.forEach(k => ally[num(k)] = sd.oppC); }
     const cols = COLS.filter(colOn);
     let col = cols.find(x => x[0] === S.sort.k); if (!col) { col = cols.find(x => x[0] === 'pow') || cols[0]; S.sort = { k:col[0], d:col[3] }; }
-    let rows = Object.values(S.t).filter(t => t.rank != null || t.opr != null || t.epa != null || t.ents.length);
+    let rows = Object.values(S.t).filter(t => t.rank != null || t.opr != null || t.epa != null || t.ents.length || t.x);
     const q = S.filter.trim().toLowerCase();
     if (q) rows = rows.filter(t => t.n.includes(q) || nickOf(t.n).toLowerCase().includes(q));
     rows.sort((a, b) => { const x = col[2](a), y = col[2](b); if (x == null && y == null) return +a.n - +b.n; if (x == null) return 1; if (y == null) return -1; return (x - y) * S.sort.d || (+a.n - +b.n); });
     const powMax = Math.max(...rows.map(t => t.pow ?? -Infinity)), powMin = Math.min(...rows.map(t => t.pow ?? Infinity));
-    const th = cc => { const k = cc[0], name = k === 'rp' ? S.rankName : k === 'tpw' ? (pf ? pf.label : 'Scouting') : cc[1];
+    const th = cc => { const k = cc[0], name = k === 'rp' ? S.rankName : k === 'tpw' ? (pf ? pf.label : 'Scouting') : k.startsWith('x-') ? xLabel(k.slice(2)) : k.startsWith('n-') ? xName(k.slice(2)) + ' entries' : cc[1];
       return `<th class="${k === 'team' ? 'l' : ''} ${S.sort.k === k ? 'on' : ''}" data-sort="${k}">${esc(name)}${S.sort.k === k ? (S.sort.d > 0 ? ' \u25b2' : ' \u25bc') : ''}</th>`; };
-    const cell = (cc, t) => { switch (cc[0]) {
+    const cell = (cc, t) => { if (cc[0].startsWith('x-')) return `<td>${xFmt(cc[0].slice(2), xVal(cc[0].slice(2), t))}</td>`;
+      if (cc[0].startsWith('n-')) return `<td>${xCount(cc[0].slice(2), t)}</td>`;
+      switch (cc[0]) {
       case 'rank': return `<td>${t.rank ?? '--'}</td>`;
       case 'team': return `<td class="l tnm"><span class="nmw"><b>${t.n}</b> <span class="sc-mute">${esc(nickOf(t.n))}</span></span></td>`;
       case 'rec': return `<td>${esc(t.rec || '--')}</td>`;
@@ -625,30 +715,133 @@
     if (on('sb')) L.push(list('Top EPA', top(t => t.epa), v => fmt(v)));
     if (on('tba')) L.push(list('Top OPR', top(t => t.opr), v => fmt(v)), list('Best defense (DPR)', top(t => t.dpr, true), v => fmt(v)));
     if (pf) L.push(list('Top ' + pf.label, top(t => mval(t, p)), v => mfmt(v, p)));
+    XIDS.forEach(id => { if (xOn(id)) L.push(list('Top ' + xLabel(id), top(t => xVal(id, t)), v => xFmt(id, v))); });
     el.innerHTML = `<div class="sc-head"><h2>Leaders</h2></div><div class="sc-lb">${L.join('') || '<div class="sc-empty">Turn on a source to see leaders.</div>'}</div>`;
   }
 
-  const PICKS = [['pow', 'Combined rating', 'pow'], ['epa', 'EPA', 'sb'], ['opr', 'OPR', 'tba'], ['ccwm', 'CCWM', 'tba'], ['tpw', 'Scouting stat', 'scout'], ['rank', 'Current rank', 'tba']];
-  const pickOn = x => x[2] === 'pow' ? S.hasPow : x[2] === 'scout' ? !!S.metric : on(x[2]);
-  function pickVal(t) { return S.pickBy === 'tpw' ? mval(t) : S.pickBy === 'rank' ? (t.rank == null ? null : -t.rank) : t[S.pickBy]; }
+  const PICKS = [['pow', 'Combined rating', 'pow'], ['epa', 'EPA', 'sb'], ['opr', 'OPR', 'tba'], ['ccwm', 'CCWM', 'tba'], ['tpw', 'Scouting stat', 'scout'], ['x-qr', 'QRScout stat', 'x:qr'], ['x-other', 'Other app stat', 'x:other'], ['rank', 'Current rank', 'tba'], ['mine', 'Our order', 'mine']];
+  const pickOn = x => x[2] === 'mine' ? true : x[2] === 'pow' ? S.hasPow : x[2] === 'scout' ? !!S.metric : x[2].startsWith('x:') ? xOn(x[2].slice(2)) : on(x[2]);
+  function pickVal(t, by = S.pickBy) { return by === 'tpw' ? mval(t) : by.startsWith('x-') ? xVal(by.slice(2), t) : by === 'rank' ? (t.rank == null ? null : -t.rank) : t[by]; }
+  // every team but us, best first. "Our order" is the team's own numbering; teams not numbered yet follow by rating.
+  function ranking(us, by = S.pickBy) {
+    const all = teamList().filter(t => t.n !== us);
+    if (by !== 'mine') return all.filter(t => pickVal(t, by) != null).sort((a, b) => pickVal(b, by) - pickVal(a, by));
+    const at = t => pick.order[t.n] || 1e9, pw = t => t.pow == null ? -1e12 : t.pow;
+    return all.sort((a, b) => at(a) - at(b) || pw(b) - pw(a) || +a.n - +b.n);
+  }
+  const stillOpen = t => !pick.taken[t.n] && !pick.dnp[t.n];
+  const pickShow = t => S.pickBy === 'mine' ? (t.pow == null ? '--' : fmt(t.pow)) : S.pickBy === 'rank' ? '#' + t.rank : S.pickBy === 'tpw' ? mfmt(mval(t), S.metric) : S.pickBy.startsWith('x-') ? xFmt(S.pickBy.slice(2), pickVal(t)) : fmt(t[S.pickBy]);
+  const pitSections = n => window.pitScout && window.pitScout.sections ? window.pitScout.sections(n, evKey()) : [];
+  // one short line from the pit answers: the first robot answer and the first climb answer
+  const pitLine = n => pitSections(n).filter(s => s.name === 'Robot' || s.name === 'Climb').map(s => `${esc(s.items[0][0])}: <b>${esc(s.items[0][1])}</b>`).join(' &middot; ');
+  function setOrder(list) { pick.order = {}; list.forEach((t, i) => { pick.order[t.n] = i + 1; }); }
+  function pickAct(a, n) {
+    if (window.pageLocked && window.pageLocked('data')) return;
+    freshPick();
+    const us = String(curTeam());
+    if (a === 'taken') pick.taken[n] = 1; else if (a === 'dnp') pick.dnp[n] = 1; else if (a === 'untaken') delete pick.taken[n]; else if (a === 'undnp') delete pick.dnp[n];
+    else if (a === 'up' || a === 'down') {   // swap with the neighbor that is still on the list
+      const all = ranking(us, 'mine'), vis = all.filter(stillOpen), i = vis.findIndex(t => t.n === n), other = vis[i + (a === 'up' ? -1 : 1)];
+      if (i < 0 || !other) return;
+      const at = all.indexOf(vis[i]), to = all.indexOf(other); all[to] = vis[i]; all[at] = other; setOrder(all);
+    } else if (a === 'seed') {
+      if (Object.keys(pick.order).length && !confirm('Replace our pick order with this ranking for the whole team?')) return;
+      const all = ranking(us), listed = new Set(all.map(t => t.n));
+      setOrder(all.concat(teamList().filter(t => t.n !== us && !listed.has(t.n)))); S.pickBy = 'mine'; S.pickChosen = true;
+    } else if (a === 'clear') {
+      if (!confirm('Clear our pick order for the whole team? Notes and Taken or DNP marks stay.')) return;
+      pick.order = {};
+    } else return;
+    savePick(); rTools(matchCtx());
+  }
   function rPick(c) {
-    if (pick.ev !== evKey()) { pick = { ev:evKey(), taken:{}, dnp:{} }; savePick(); }
-    const opts = PICKS.filter(pickOn); if (!opts.some(x => x[0] === S.pickBy) && opts.length) S.pickBy = opts[0][0];
-    const el = $('scPick'), p = S.metric;
-    const cand = Object.values(S.t).filter(t => t.n !== c.us && !pick.taken[t.n] && !pick.dnp[t.n] && pickVal(t) != null)
-      .sort((a, b) => pickVal(b) - pickVal(a)).slice(0, 12);
-    const show = t => S.pickBy === 'rank' ? '#' + t.rank : S.pickBy === 'tpw' ? mfmt(mval(t), p) : fmt(t[S.pickBy]);
-    const chips = (obj, kind) => Object.keys(obj).filter(k => obj[k]).map(n => `<button data-pick="un${kind}" data-t="${n}" title="Put back on the list">${n} &times;</button>`).join(' ');
+    const el = $('scPick'), typing = document.activeElement;
+    if (typing && typing.classList.contains('sc-pnote') && el.contains(typing)) return;   // don't redraw under somebody typing a note
+    freshPick();
+    const opts = PICKS.filter(pickOn);
+    if (!S.pickChosen) S.pickBy = Object.keys(pick.order).length ? 'mine' : 'pow';
+    if (!opts.some(x => x[0] === S.pickBy)) S.pickBy = opts[0][0];
+    const mine = S.pickBy === 'mine', ro = !!(window.pageLocked && window.pageLocked('data'));
+    const all = ranking(c.us).filter(stillOpen), cand = mine || S.pickAll ? all : all.slice(0, 12);
+    const chips = (obj, kind) => Object.keys(obj).filter(k => obj[k]).map(n => `<button data-pick="un${kind}" data-t="${esc(n)}" title="Put back on the list">${esc(n)} &times;</button>`).join(' ');
     const tk = chips(pick.taken, 'taken'), dn = chips(pick.dnp, 'dnp');
-    el.innerHTML = `<div class="sc-head"><h2>Pick list</h2><label class="sc-mute sc-small">Rank by <select data-sel="pickBy">${opts.map(([k, n]) => `<option value="${k}" ${k === S.pickBy ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>` +
-      (cand.length ? cand.map((t, i) => `<div class="sc-pk"><span class="i">${i + 1}</span>${tn(t.n)}<span class="pnm">${esc(nickOf(t.n))}</span><span class="v">${show(t)}</span><button data-pick="taken" data-t="${t.n}" title="Already picked by another alliance">Taken</button><button data-pick="dnp" data-t="${t.n}" title="Do not pick">DNP</button></div>`).join('') : '<div class="sc-empty">No teams to list yet.</div>') +
+    const row = (t, i) => { const note = pick.notes[t.n] || '', pit = pitLine(t.n);
+      return `<div class="sc-pk"><span class="i">${i + 1}</span>${tn(t.n)}<span class="pnm">${esc(nickOf(t.n))}</span><span class="v">${pickShow(t)}</span><button data-pick="taken" data-t="${t.n}" title="Already picked by another alliance">Taken</button><button data-pick="dnp" data-t="${t.n}" title="Do not pick">DNP</button>` +
+        (pit ? `<div class="sc-ppit">${pit}</div>` : '') + `<div class="sc-pline">` +
+        (mine && !ro ? `<button type="button" data-pick="up" data-t="${t.n}" aria-label="Move ${t.n} up" ${i ? '' : 'disabled'}>\u25B2</button><button type="button" data-pick="down" data-t="${t.n}" aria-label="Move ${t.n} down" ${i < cand.length - 1 ? '' : 'disabled'}>\u25BC</button>` : '') +
+        `<input class="sc-pnote" data-qed data-pnote="${t.n}" maxlength="160" value="${esc(note)}" placeholder="Note on ${t.n}" aria-label="Pick note for team ${t.n}" autocomplete="off" ${ro ? 'readonly' : ''}></div></div>`; };
+    el.innerHTML = `<div class="sc-head"><h2>Pick list</h2><label class="sc-mute sc-small">Rank by <select data-sel="pickBy">${opts.map(([k, n]) => `<option value="${k}" ${k === S.pickBy ? 'selected' : ''}>${k === 'x-other' ? esc(otherName() + ' stat') : n}</option>`).join('')}</select></label>
+        ${!ro && !mine && all.length ? '<button type="button" data-pick="seed" title="Copy this ranking, then move teams up and down yourself">Use as our order</button>' : ''}
+        ${!ro && mine && Object.keys(pick.order).length ? '<button type="button" data-pick="clear">Clear our order</button>' : ''}
+        <button type="button" data-act="printpick">Print</button></div>` +
+      (cand.length ? cand.map(row).join('') : '<div class="sc-empty">No teams to list yet. Set the event in Settings and turn on a data source.</div>') +
+      (!mine && all.length > 12 ? `<button type="button" class="sc-more" data-act="allpick">${S.pickAll ? 'Show the top 12 only' : `Show all ${all.length} teams`}</button>` : '') +
       (tk ? `<div class="sc-legend">Taken: <span class="sc-chips">${tk}</span></div>` : '') + (dn ? `<div class="sc-legend">Do not pick: <span class="sc-chips">${dn}</span></div>` : '') +
-      `<div class="sc-legend">Mark teams as taken during alliance selection and the list updates. Saved on this device.</div>`;
+      `<div class="sc-legend">${mine ? 'The number on the right is the combined rating. Use the arrows to set our order. ' : ''}Mark teams as taken during alliance selection and the list updates. Order, notes and marks are shared with your team when you are signed in.</div>`;
+  }
+
+  // printing: only the sheet is printed
+  function printSheet(html) {
+    let el = $('printSheet');
+    if (!el) { el = document.createElement('div'); el.id = 'printSheet'; document.body.appendChild(el); }
+    el.innerHTML = html;
+    document.body.classList.add('printing');
+    addEventListener('afterprint', () => { document.body.classList.remove('printing'); el.innerHTML = ''; }, { once:true });
+    window.print();
+  }
+  function printPick() {
+    freshPick();
+    const us = String(curTeam()), list = ranking(us).filter(stillOpen);
+    const out = obj => Object.keys(obj).filter(k => obj[k]).join(', ');
+    printSheet(`<h1>Pick list &middot; Team ${esc(us)} &middot; ${esc(evKey())}</h1>
+      <table><thead><tr><th>#</th><th>Team</th><th>Rating</th><th>Pit scouting</th><th>Note</th></tr></thead><tbody>${list.map((t, i) =>
+        `<tr><td>${i + 1}</td><td><b>${t.n}</b> ${esc(nickOf(t.n))}</td><td>${t.pow == null ? '--' : fmt(t.pow)}</td><td>${pitLine(t.n)}</td><td>${esc(pick.notes[t.n] || '')}</td></tr>`).join('')}</tbody></table>
+      ${out(pick.taken) ? `<p><b>Taken:</b> ${esc(out(pick.taken))}</p>` : ''}${out(pick.dnp) ? `<p><b>Do not pick:</b> ${esc(out(pick.dnp))}</p>` : ''}`);
+  }
+
+  // match briefing: our partners and opponents for one match, on one page
+  const drivePlan = key => { try { return String(((JSON.parse(localStorage.getItem('frcTracker.drive.v1')) || {}).plan || {})[key] || '').trim(); } catch { return ''; } };
+  function briefTeam(n, role) {
+    const t = S.t[n] || { n, ents:[] }, kv = [];
+    const add = (k, v) => { if (v != null && v !== '' && v !== '--') kv.push(`<span>${esc(k)}</span><b>${v}</b>`); };
+    if (on('tba')) { add('Rank', t.rank == null ? null : '#' + t.rank); add('Record', t.rec ? esc(t.rec) : null); }
+    if (S.hasPow) add('Combined rating', fmt(t.pow));
+    if (on('sb')) add('EPA', fmt(t.epa));
+    if (on('tba')) add('OPR', fmt(t.opr));
+    fieldsOn().filter(f => f.sec !== 'timers').slice(0, 5).forEach(f => add(f.label, mfmt(agg(t, f.p), f.p)));
+    XIDS.forEach(id => { if (xOn(id)) add(xLabel(id), xFmt(id, xVal(id, t))); });
+    const pit = pitSections(n);
+    const notes = entsOn(t).filter(e => e.notes.length).sort((a, b) => b.ts - a.ts).slice(0, 3);
+    return `<section class="sc-bt"><div class="sc-bth">${tn(n)}<b>${esc(nickOf(n))}</b><span>${role}</span></div>
+      ${kv.length ? `<div class="sp-kv">${kv.join('')}</div>` : '<div class="sc-empty">No numbers for this team yet.</div>'}
+      ${pit.length ? `<h4>Pit scouting</h4><dl>${pit.map(s => s.items.map(p => `<div><dt>${esc(p[0])}</dt><dd>${window.pitScout.answerHTML(p[1])}</dd></div>`).join('')).join('')}</dl>` : role === 'Us' ? '' : '<div class="sc-empty">Not pit scouted yet.</div>'}
+      ${notes.length ? `<h4>Latest notes</h4>${notes.map(e => `<p>${esc(e.notes.join(' / '))} <i>${esc(e.m)}</i></p>`).join('')}` : ''}</section>`;
+  }
+  function briefHTML(c, m) {
+    const sd = sidesOf(m, c.us), A = strength(sd.ours), B = strength(sd.theirs), p = S.hasPow ? winProb(A, B) : null, plan = drivePlan(m.key), t = when(m);
+    return `<div class="sc-bsum"><b>${esc(label(m))}</b> <span>${esc(fmtTime(t))}</span> <span>We are ${sd.ourC}</span>
+        ${p == null ? '' : `<span>Predicted ${fmt(A.mean, 0)} to ${fmt(B.mean, 0)}, win chance ${pct(p)}</span>`}</div>
+      ${plan ? `<p class="sc-bplan"><b>Plan:</b> ${esc(plan)}</p>` : ''}
+      <h3>Our alliance</h3><div class="sc-bg">${sd.ours.map(k => briefTeam(num(k), num(k) === c.us ? 'Us' : 'Partner')).join('')}</div>
+      <h3>Opponents</h3><div class="sc-bg">${sd.theirs.map(k => briefTeam(num(k), 'Opponent')).join('')}</div>`;
+  }
+  function briefMatch(c) {
+    const mine = c.ms.filter(m => sideOf(m, c.us));
+    return { mine, m:mine.find(x => x.key === S.briefM) || c.next || mine[mine.length - 1] || null };
+  }
+  function rBrief(c) {
+    const el = $('scBrief'), { mine, m } = briefMatch(c);
+    if (!m) { el.innerHTML = `<div class="sc-head"><h2>Match briefing</h2></div><div class="sc-empty">No match for team ${esc(c.us)} yet. This fills in once the schedule is posted.</div>`; return; }
+    const keep = mine.some(x => x.key === S.briefM) ? S.briefM : '';
+    el.innerHTML = `<div class="sc-head"><h2>Match briefing</h2>
+        <select data-sel="brief" aria-label="Match to brief"><option value="">${c.next ? 'Next match (' + esc(label(c.next)) + ')' : 'Last match'}</option>${mine.map(x => `<option value="${esc(x.key)}" ${x.key === keep ? 'selected' : ''}>${esc(label(x))}${done(x) ? ' (played)' : ''}</option>`).join('')}</select>
+        <button type="button" data-act="printbrief">Print</button></div>${briefHTML(c, m)}
+      <div class="sc-legend">Ratings and pit answers for all six robots. A plan written in Schedule, Drive team, shows at the top.</div>`;
   }
 
   function rNotes(c) {
     const el = $('scNotes');
-    if (!hasTPW()) { el.innerHTML = `<div class="sc-head"><h2>Scouting notes</h2></div><div class="sc-empty">Connect Purple Warehouse in Settings > API keys to see notes on the teams in your next match.</div>`; return; }
+    if (!hasTPW()) { el.innerHTML = `<div class="sc-head"><h2>Scouting notes</h2></div><div class="sc-empty">Connect Purple Warehouse in Choose data sources to see notes on the teams in your next match.</div>`; return; }
     const sd = c.next ? sidesOf(c.next, c.us) : null;
     const keys = sd ? sd.ours.concat(sd.theirs).map(num).filter(n => n !== c.us) : [];
     const rows = keys.map(n => entsOn(S.t[n]).filter(e => e.notes.length).sort((a, b) => b.ts - a.ts).slice(0, 2)
@@ -662,7 +855,7 @@
 
   function rCover(c) {
     const el = $('scCover');
-    if (!hasTPW()) { el.innerHTML = `<div class="sc-head"><h2>Scouting coverage</h2></div><div class="sc-empty">Connect Purple Warehouse in Settings > API keys.</div>`; return; }
+    if (!hasTPW()) { el.innerHTML = `<div class="sc-head"><h2>Scouting coverage</h2></div><div class="sc-empty">Connect Purple Warehouse in Choose data sources.</div>`; return; }
     const teams = Object.values(S.t).filter(t => t.rank != null || t.opr != null || t.ents.length || t.epa != null);
     const have = teams.filter(t => entsOn(t).length).length, n = teams.reduce((a, t) => a + entsOn(t).length, 0);
     const sd = c.next ? sidesOf(c.next, c.us) : null, nextSet = new Set(sd ? sd.ours.concat(sd.theirs).map(num) : []);
@@ -679,29 +872,38 @@
     let newest = 0, newestSrc = ''; Object.values(S.t).forEach(t => t.ents.forEach(e => { if ((e.ts || 0) > newest) { newest = e.ts; newestSrc = e.src; } }));
     const when2 = ms => `${HM.format(new Date(ms))}${new Date(ms).toDateString() === new Date().toDateString() ? '' : ' on ' + new Date(ms).toLocaleDateString()}`;
     const times = `<div class="sc-times"><span><small>Last checked for new data</small><b>${S.loadedAt ? when2(S.loadedAt) : '--'}</b>${S.loadedAt ? `<i>${esc(ago(S.loadedAt))}</i>` : ''}</span>` +
-      `<span><small>Newest scouting entry posted</small><b>${newest ? when2(newest) : '--'}</b>${newest ? `<i>${esc(ago(newest))} &middot; ${esc(SRCN[newestSrc] || '')}</i>` : ''}</span>` +
-      `<span><small>Statbotics data</small><b>${S.st.sb && S.st.sb.warn ? 'saved copy' : S.loadedAt && !(S.st.sb || {}).bad ? 'live' : '--'}</b></span></div>`;
+      (appOn('tpw') ? `<span><small>Newest scouting entry posted</small><b>${newest ? when2(newest) : '--'}</b>${newest ? `<i>${esc(ago(newest))} &middot; ${esc(SRCN[newestSrc] || '')}</i>` : ''}</span>` : '') +
+      (appOn('sb') ? `<span><small>Statbotics data</small><b>${S.st.sb && S.st.sb.warn ? 'saved copy' : S.loadedAt && !(S.st.sb || {}).bad ? 'live' : '--'}</b></span>` : '') + `</div>`;
     $('scFoot').innerHTML = `<div class="sc-head"><h2>Data &amp; sources</h2></div>` + times + srcs + (S.loading ? '<div>Loading...</div>' : '') +
-      `<div>${S.hasPow ? `Win chances use the combined rating${S.pts ? `, in points on the ${S.scaleSrc === 'sb' ? 'EPA' : 'OPR'} scale` : S.metric ? `, in units of ${esc(fieldOf(S.metric).label)} (TBA and Statbotics are off)` : ''}.` : 'Turn on a source with ratings to get win chances.'}</div>` +
+      `<div>${S.hasPow ? `Win chances use the combined rating${S.pts ? `, in points on the ${S.scaleSrc === 'sb' ? 'EPA' : 'OPR'} scale` : S.unitName ? `, in units of ${esc(S.unitName)} (TBA and Statbotics are off)` : ''}.` : 'Turn on a source with ratings to get win chances.'}</div>` +
       (S.loadedAt ? `<div>Updated ${HM.format(new Date(S.loadedAt))}. Refreshes every minute.</div>` : '') + fields +
       (S.entries === 0 && S.skipped ? '<div class="bad">Scouting entries came back but no team number was recognised.</div>' : '');
   }
 
   // tools: one tabbed area across the bottom
-  const TOOLS = [['table', 'Team table'], ['compare', 'Compare teams'], ['ally', 'Alliance builder'], ['matches', 'All matches'], ['stand', 'Projected standings'],
-    ['pick', 'Pick list'], ['lead', 'Leaders'], ['notes', 'Scouting notes'], ['cover', 'Coverage'], ['recent', 'Recent entries'], ['data', 'Data & sources']];
+  const TOOLS = [['table', 'Team table'], ['brief', 'Match briefing'], ['pitsc', 'Pit scouting'], ['compare', 'Compare teams'], ['ally', 'Alliance builder'], ['matches', 'All matches'], ['stand', 'Projected standings'],
+    ['pick', 'Pick list'], ['lead', 'Leaders'], ['notes', 'Scouting notes'], ['qr', 'QRScout'], ['cover', 'Coverage'], ['recent', 'Recent entries'], ['data', 'Data & sources']];
+  const TOOLAPP = { stand:'tba', notes:'tpw', cover:'tpw', recent:'tpw', qr:'qr' };   // tools that belong to one scouting app
   const TKEY = 'frcTracker.scoutTool.v1';
   try { S.tool = localStorage.getItem(TKEY) || 'table'; } catch { S.tool = 'table'; }
   if (!TOOLS.some(t => t[0] === S.tool)) S.tool = 'table';
-  const teamList = () => Object.values(S.t).filter(t => t.rank != null || t.opr != null || t.epa != null || t.ents.length).sort((a, b) => +a.n - +b.n);
+  const teamList = () => Object.values(S.t).filter(t => t.rank != null || t.opr != null || t.epa != null || t.ents.length || t.x).sort((a, b) => +a.n - +b.n);
+  // the event's team numbers: the official list, or whoever is in the match schedule
+  const eventTeams = () => (S.evTeams && S.evTeams.length ? S.evTeams.slice()
+    : [...new Set(lastMatches.flatMap(m => ['red', 'blue'].flatMap(c => ((m.alliances && m.alliances[c] && m.alliances[c].team_keys) || []).map(k => String(k).replace('frc', '')))))]).filter(n => /^\d+$/.test(n)).sort((a, b) => a - b);
   const datalist = () => `<datalist id="scTeamsDL">${teamList().map(t => `<option value="${t.n}">${esc(nickOf(t.n))}</option>`).join('')}</datalist>`;
   function rTools(c) {
     const el = $('scTools');
-    if (!el.querySelector('.sc-tabs')) el.innerHTML = `<div class="sc-tabs" role="tablist" aria-label="Scouting tools">${TOOLS.map(([k, n]) => `<button type="button" role="tab" data-tool="${k}">${n}</button>`).join('')}</div><div class="sc-tb" id="scTB" role="tabpanel"></div>`;
+    const fam = !!(window.teamMe && window.teamMe() && window.teamMe().fam);
+    const tools = TOOLS.filter(([k]) => (!TOOLAPP[k] || appOn(TOOLAPP[k])) && !(k === 'pitsc' && (fam || !window.pitScout)) && !(fam && (k === 'pick' || k === 'brief'))), list = tools.map(t => t[0]).join();
+    if (!tools.some(t => t[0] === S.tool)) S.tool = 'table';
+    if (!el.querySelector('.sc-tabs') || el.dataset.tools !== list) el.dataset.tools = list, el.innerHTML = `<div class="sc-tabs" role="tablist" aria-label="Scouting tools">${tools.map(([k, n]) => `<button type="button" role="tab" data-tool="${k}">${n}</button>`).join('')}</div><div class="sc-tb" id="scTB" role="tabpanel"></div>`;
     el.querySelectorAll('[data-tool]').forEach(b => { const on2 = b.dataset.tool === S.tool; b.classList.toggle('on', on2); b.setAttribute('aria-selected', on2); });
     const tb = $('scTB'), box = id => { if (!tb.firstElementChild || tb.firstElementChild.id !== id) tb.innerHTML = `<div id="${id}"></div>`; };
     switch (S.tool) {
       case 'table': box('scTableCard'); rTable(c); break;
+      case 'pitsc': box('scPitS'); window.pitScout.render($('scPitS'), evKey(), eventTeams(), nickOf); break;
+      case 'brief': box('scBrief'); rBrief(c); break;
       case 'recent': box('scRecent'); rRecent(c); break;
       case 'compare': box('scCmp'); rCompare(c); break;
       case 'ally': box('scAlly'); rAlly(c); break;
@@ -712,6 +914,7 @@
       case 'notes': box('scNotes'); rNotes(c); break;
       case 'cover': box('scCover'); rCover(c); break;
       case 'data': box('scFoot'); rFoot(); break;
+      case 'qr': box('scQR'); if (window.qrScout) window.qrScout.render($('scQR'), evKey()); break;
     }
   }
 
@@ -736,13 +939,13 @@
         ${keyF.map(f => `<td>${e.out[f.p] ? mfmt(e.out[f.p].v, f.p) : '<span class="sc-mute">--</span>'}</td>`).join('')}
         <td class="l rnote">${e.notes.length ? esc(e.notes.join(' / ')) : ''}</td></tr>`).join('');
     const seg = (k, n) => `<button type="button" data-recsrc="${k}" class="${F.src === k ? 'on' : ''}">${n}</button>`;
-    el.innerHTML = `<div class="sc-head"><h2>Recent entries</h2><span class="sc-seg">${seg('all', 'All')}${seg('ours', 'Our scouts')}${seg('shared', 'Other teams')}${S.cnt.tps ? seg('tps', 'Other apps') : ''}</span>
+    el.innerHTML = `<div class="sc-head"><h2>Recent entries</h2><span class="sc-seg">${seg('all', 'All')}${seg('ours', 'Our scouts')}${appOn('shared') ? seg('shared', 'Other teams') : ''}${S.cnt.tps ? seg('tps', 'Other apps') : ''}</span>
         <input id="scRecQ" placeholder="Team # or match" value="${esc(F.q)}" autocomplete="off">
         ${F.who ? `<button data-recwho="">${esc(F.who)} &times;</button>` : ''}<button data-act="recload">Refresh now</button></div>
       ${scouts.length ? `<div class="sc-scouts">${scouts.map(([w, r]) => `<button type="button" class="sc-sct ${F.who === w ? 'on' : ''}" data-recwho="${esc(w)}"><b>${esc(w)}</b><span>${r.hour} last hour &middot; ${r.today} today &middot; ${r.n} total</span><small>last ${r.last ? esc(ago(r.last)) : '--'}</small></button>`).join('')}</div>` : ''}
       ${all.length ? `<div class="sc-scroll"><table class="sc-tbl sc-rec"><thead><tr><th class="l">When</th><th class="l">Match</th><th class="l">Team</th><th class="l">Scout</th>${keyF.map(f => `<th>${esc(f.label)}</th>`).join('')}<th class="l">Notes</th></tr></thead><tbody>${rows || `<tr><td colspan="${keyF.length + 5}" class="sc-empty l">Nothing matches.</td></tr>`}</tbody></table></div>
         <div class="sc-legend">${list.length > 150 ? `Showing the newest 150 of ${list.length}. ` : `${list.length} entries. `}Updates every minute. Click a row for everything on that team. Click a scout to see only their entries.</div>`
-      : `<div class="sc-empty">${LOCALCOPY ? 'Purple Warehouse only works on royaleventmonitor.com.' : hasTPW() ? 'No scouting entries for this event yet.' : 'Connect Purple Warehouse in Settings > API keys to see entries here.'}</div>`}`;
+      : `<div class="sc-empty">${LOCALCOPY ? 'Purple Warehouse only works on royaleventmonitor.com.' : hasTPW() ? 'No scouting entries for this event yet.' : 'Connect Purple Warehouse in Choose data sources to see entries here.'}</div>`}`;
   }
 
   // Compare teams: every number we have, side by side; the best in each row is marked
@@ -758,15 +961,24 @@
     if (overallFields().length) R.push(['Overall scouting score', t => agg(t, '__overall'), v => mfmt(v, '__overall'), 1]);
     fieldsOn().forEach(f => R.push([f.label, t => agg(t, f.p), v => mfmt(v, f.p), f.sec === 'timers' ? 0 : 1]));
     if (SCOUTS.some(on)) R.push(['Matches scouted', t => entsOn(t).length, v => v, 0]);
+    XIDS.forEach(id => {
+      if (!xOn(id)) return;
+      if (xNum(id).length) R.push([xName(id) + ': Overall score', t => xVal(id, t, '__overall'), v => xFmt(id, v, '__overall'), 1]);
+      xOf(id).fields.forEach(f => R.push([xName(id) + ': ' + f.l, t => xVal(id, t, f.k), v => xFmt(id, v, f.k), f.timer ? 0 : 1]));
+      R.push([xName(id) + ' entries', t => xCount(id, t), v => v, 0]);
+    });
     const body = R.map(([lab, fn, f, dir]) => {
       const vals = ts.map(fn), nums = vals.filter(v => v != null && isFinite(v));
       const best = dir && nums.length > 1 ? (dir > 0 ? Math.max(...nums) : Math.min(...nums)) : null;
       return `<tr><th class="l">${esc(lab)}</th>${ts.map((t, i) => { const v = vals[i]; return `<td class="${best != null && v === best ? 'best' : ''}">${v == null ? '--' : f(v, t)}</td>`; }).join('')}</tr>`;
     }).join('');
+    const pits = ts.map(t => { const o = new Map(); pitSections(t.n).forEach(s => s.items.forEach(p => o.set(p[0], p[1]))); return o; });
+    const asked = [...new Set([].concat(...pits.map(o => [...o.keys()])))];
+    const pitBody = asked.length ? `<tr><th class="l" colspan="${ts.length + 1}">Pit scouting</th></tr>` + asked.map(q => `<tr><th class="l wrap">${esc(q)}</th>${pits.map(o => `<td class="wrap">${o.has(q) ? window.pitScout.answerHTML(o.get(q)) : '--'}</td>`).join('')}</tr>`).join('') : '';
     el.innerHTML = `<div class="sc-head"><h2>Compare teams</h2>
         <input id="scCmpAdd" list="scTeamsDL" placeholder="Add a team #" autocomplete="off" inputmode="numeric" ${ts.length >= 6 ? 'disabled' : ''}>
         <button data-act="cmpnext">Next match</button><button data-act="cmpclear">Clear</button>${datalist()}</div>
-      ${ts.length ? `<div class="sc-scroll"><table class="sc-tbl sc-cmpt"><thead><tr><th class="l">Stat</th>${ts.map(t => `<th><span class="sc-th2">${tn(t.n)}<button type="button" class="sc-x" data-cmprm="${t.n}" aria-label="Remove ${t.n}">&times;</button></span><small>${esc(nickOf(t.n).slice(0, 16))}</small></th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>` : '<div class="sc-empty">Add teams to compare (up to 6).</div>'}
+      ${ts.length ? `<div class="sc-scroll"><table class="sc-tbl sc-cmpt"><thead><tr><th class="l">Stat</th>${ts.map(t => `<th><span class="sc-th2">${tn(t.n)}<button type="button" class="sc-x" data-cmprm="${t.n}" aria-label="Remove ${t.n}">&times;</button></span><small>${esc(nickOf(t.n).slice(0, 16))}</small></th>`).join('')}</tr></thead><tbody>${body}${pitBody}</tbody></table></div>` : '<div class="sc-empty">Add teams to compare (up to 6).</div>'}
       <div class="sc-legend">Highlighted = best in that row. Up to 6 teams.</div>`;
   }
 
@@ -861,7 +1073,7 @@
     const sec = (title, src, body) => `<section class="sp-sec ${src && !on(src) ? 'off' : ''}"><h3>${title}${src && !on(src) ? '<span class="sp-off">turned off, not counted</span>' : ''}</h3>${body}</section>`;
     const kv = pairs => `<div class="sp-kv">${pairs.filter(x => x[1] != null && x[1] !== '').map(([k, v]) => `<span>${esc(k)}</span><b>${v}</b>`).join('')}</div>`;
     // rating breakdown
-    const parts = Object.keys(COMP).filter(k => t.parts && t.parts[k] != null), name = k => ({ tba:'OPR (TBA)', sb:'EPA (Statbotics)', ours:'Our scouts', shared:'Other teams\u2019 scouts', tps:'Other apps' }[k]);
+    const parts = Object.keys(COMP).filter(k => t.parts && t.parts[k] != null), name = k => ({ tba:'OPR (TBA)', sb:'EPA (Statbotics)', ours:'Our scouts', shared:'Other teams\u2019 scouts', tps:'Other apps', qr:'QRScout', other:esc(otherName()) }[k]);
     const bar = z => `<span class="sp-z"><i style="left:${50 + Math.max(-48, Math.min(48, z * 16))}%"></i></span>`;
     const rating = sec('Combined rating', null, t.pow == null ? '<div class="sc-empty">No rating: none of the sources that are on know this team yet.</div>' :
       `<div class="sp-big">${fmt(t.pow)}<small>${S.pts ? 'points' : esc(unit())}${t.pz != null ? ` &middot; ${t.pz >= 0 ? '+' : ''}${t.pz.toFixed(2)} vs event average` : ''}</small></div>` +
@@ -879,12 +1091,12 @@
     const matches = sec(`Matches here (${ms.filter(done).length} played, ${ms.filter(m => !done(m)).length} left)`, null, ms.length ? ms.map(mrow).join('') : '<div class="sc-empty">No matches for this team in the schedule yet.</div>');
     // TBA
     const sorts = (S.sortNames || []).map((nm, i) => [nm, t.sorts && t.sorts[i] != null ? fmt(t.sorts[i], 2) : null]);
-    const pk = pastKeysOf(n), pastEv = pk.length ? `<div class="sp-sub">Earlier events this season</div>` + kv(pk.map(k => [k, [PAST.opr[k] && PAST.opr[k].o[n] != null ? 'OPR ' + fmt(PAST.opr[k].o[n]) : null, PAST.tpw[k] && !PAST.tpw[k].empty && PAST.tpw[k].t[n] ? 'scouted' : null].filter(Boolean).join(' &middot; ') || '--'])) : '';
-    const tbaSec = sec('The Blue Alliance', 'tba', (t.rank == null && t.opr == null) ? `<div class="sc-empty">${esc((S.st.tba || {}).txt || 'No data')}</div>` :
+    const pk = pastKeysOf(n), pastEv = pk.length ? `<div class="sp-sub">Earlier events this season</div>` + kv(pk.map(k => [k, [PAST.opr[k] && PAST.opr[k].o[n] != null ? 'OPR ' + fmt(PAST.opr[k].o[n]) : null, appOn('tpw') && PAST.tpw[k] && !PAST.tpw[k].empty && PAST.tpw[k].t[n] ? 'scouted' : null].filter(Boolean).join(' &middot; ') || '--'])) : '';
+    const tbaSec = !appOn('tba') ? '' : sec('The Blue Alliance', 'tba', (t.rank == null && t.opr == null) ? `<div class="sc-empty">${esc((S.st.tba || {}).txt || 'No data')}</div>` :
       kv([['Rank', t.rank != null ? `#${t.rank}` : null], ['Record', t.rec || null], ['Played', t.played ?? null], ['OPR', fmt(t.opr)], ['DPR', fmt(t.dpr)], ['CCWM', fmt(t.ccwm)]].concat(sorts)) + pastEv);
     // Statbotics
     const sbd = t.sb, bd = sbd && sbd.epa && sbd.epa.breakdown, q = sbd && sbd.record && sbd.record.qual;
-    const sbSec = sec('Statbotics', 'sb', !sbd ? `<div class="sc-empty">${esc((S.st.sb || {}).txt || 'No EPA for this team here yet')}</div>` :
+    const sbSec = !appOn('sb') ? '' : sec('Statbotics', 'sb', !sbd ? `<div class="sc-empty">${esc((S.st.sb || {}).txt || 'No EPA for this team here yet')}</div>` :
       kv([['EPA now', fmt(t.epa)], ['EPA at start (past events)', fmt(t.epaStart)], ['EPA rank here', null], q ? ['Qual record', `${q.wins}-${q.losses}-${q.ties || 0}`] : ['', null], q && q.rank ? ['Statbotics rank', '#' + q.rank] : ['', null]]) +
       (bd ? `<div class="sp-sub">EPA breakdown</div>` + kv(Object.keys(bd).filter(k => k !== 'total_points' && fin(bd[k]) != null).map(k => [pretty(k), fmt(bd[k], Math.abs(bd[k]) < 1 ? 2 : 1)])) : ''));
     // scouting: one compact table, a column per scouting source, next to the event average
@@ -909,6 +1121,11 @@
         (abil ? `<div class="sp-sub">Can do (share of matches)</div><div class="sp-abs">${abil}</div>` : '') +
         `<div class="sc-legend"><span class="hi-k">green</span> = 15%+ above the event average, <span class="lo-k">red</span> = 15%+ below.</div>`);
     }
+    if (!appOn('tpw')) scoutBlock = '';
+    const xSec = XIDS.filter(id => appOn(id) && xCount(id, t)).map(id => {
+      const c = xCount(id, t);
+      return sec(`${esc(xName(id))} <span class="sp-n">${c} ${c === 1 ? 'entry' : 'entries'}</span>`, id, `<div class="sp-kv">${xOf(id).fields.map(f => { const v = xVal(id, t, f.k); return v == null ? '' : `<span>${esc(f.l)}</span><b>${xFmt(id, v, f.k)}</b>`; }).join('')}</div>`);
+    }).join('');
     // match by match entries
     const ents = t.ents.slice().sort((a, b) => b.mn - a.mn || b.ts - a.ts);
     const keyF = fs.filter(f => !f.bool).slice(0, 5);
@@ -919,12 +1136,12 @@
     el.hidden = false;
     const prevScroll = el.querySelector('.sp-body') ? el.querySelector('.sp-body').scrollTop : 0, same = el.dataset.n === n;
     el.dataset.n = n;
-    if (!PH[n]) photoFor(n);
+    if (appOn('tba') && !PH[n]) photoFor(n);
     const ph = PH[n] || { loading:true };
-    const photo = `<div class="sp-photo">${ph.loading ? '<span class="sc-mute">Loading robot photo...</span>' : ph.url ? `<a href="${esc(ph.view)}" target="_blank" rel="noopener" title="Open the full photo"><img src="${esc(ph.url)}" alt="Team ${n} robot" referrerpolicy="no-referrer" onerror="this.closest('.sp-photo').innerHTML='<span class=&quot;sc-mute&quot;>Robot photo could not load.</span>'"></a><span class="sp-cap">${ph.yr} robot &middot; from The Blue Alliance</span>` : '<span class="sc-mute">No robot photo on The Blue Alliance yet.</span>'}</div>`;
+    const photo = !appOn('tba') ? '' : `<div class="sp-photo">${ph.loading ? '<span class="sc-mute">Loading robot photo...</span>' : ph.url ? `<a href="${esc(ph.view)}" target="_blank" rel="noopener" title="Open the full photo"><img src="${esc(ph.url)}" alt="Team ${n} robot" referrerpolicy="no-referrer" onerror="this.closest('.sp-photo').innerHTML='<span class=&quot;sc-mute&quot;>Robot photo could not load.</span>'"></a><span class="sp-cap">${ph.yr} robot &middot; from The Blue Alliance</span>` : '<span class="sc-mute">No robot photo on The Blue Alliance yet.</span>'}</div>`;
     el.innerHTML = `<div class="sp-head">${ph.av ? `<img class="sp-av" src="${ph.av}" alt="">` : ''}<div><b class="sp-num">${n}</b><span class="sp-name">${esc(t.nick || nickOf(n) || '')}</span>${t.city ? `<span class="sc-mute sc-small">${esc(t.city)}</span>` : ''}</div>
         <button type="button" class="sp-x" data-act="close" aria-label="Close">&times;</button></div>
-      <div class="sp-body">${photo}${rating}${scoutBlock}${entSec}${sbSec}${tbaSec}${matches}</div>`;
+      <div class="sp-body">${photo}${rating}${window.pitScout ? window.pitScout.panelHTML(n, evKey()) : ''}${scoutBlock}${xSec}${entSec}${sbSec}${tbaSec}${matches}</div>`;
     if (same) el.querySelector('.sp-body').scrollTop = prevScroll;
   }
   function openPanel(n) { S.panel = n && S.panel !== n ? n : (n ? n : null); rPanel(); view.querySelectorAll('#scTable tr.sel').forEach(r => r.classList.remove('sel')); if (S.panel) { const r = view.querySelector(`#scTable tr[data-team="${S.panel}"]`); if (r) r.classList.add('sel'); } }
@@ -935,7 +1152,7 @@
     S.sig = sigNow();
   }
   function renderData() { const c = matchCtx(); rOurs(c); rTools(c); rPanel(); S.sig = sigNow(); }
-  const sigNow = () => { const c = matchCtx(); return [S.ver, S.wver, S.loading, lastMatches.filter(done).length, c.next && c.next.key, S.sort.k, S.sort.d, S.filter, S.pickBy, cfg.tpwMetric, S.panel, S.tool].join('|'); };
+  const sigNow = () => { const c = matchCtx(); return [S.ver, S.wver, S.loading, lastMatches.filter(done).length, c.next && c.next.key, S.sort.k, S.sort.d, S.filter, S.pickBy, cfg.tpwMetric, JSON.stringify(cfg.xMetric || {}), S.panel, S.tool].join('|'); };
   let rq = 0; const soon = () => { if (!rq) rq = requestAnimationFrame(() => { rq = 0; compute(); renderData(); paintShares(); }); };
 
   // events
@@ -951,10 +1168,13 @@
     const cr = e.target.closest('[data-cmprm]'); if (cr) { S.cmp = (S.cmp || []).filter(n => n !== cr.dataset.cmprm); rTools(matchCtx()); return; }
     const act = e.target.closest('[data-act]'), A = act && act.dataset.act, c0 = matchCtx();
     if (A === 'cmpnext') { const sd = c0.next && sidesOf(c0.next, c0.us); S.cmp = sd ? sd.ours.concat(sd.theirs).map(num) : [c0.us]; rTools(c0); return; }
+    if (A === 'allpick') { S.pickAll = !S.pickAll; rTools(c0); return; }
+    if (A === 'printpick') { printPick(); return; }
+    if (A === 'printbrief') { const m = briefMatch(c0).m; if (m) printSheet(`<h1>Match briefing &middot; Team ${esc(c0.us)}</h1>` + briefHTML(c0, m)); return; }
     if (A === 'cmpclear') { S.cmp = []; rTools(c0); return; }
     if (A === 'allynext') { S.ally = null; rTools(c0); return; }
     if (A === 'allyswap') { S.ally = { A:S.ally.B, B:S.ally.A }; rTools(c0); return; }
-    if (A === 'allypick') { const best = Object.values(S.t).filter(t => t.n !== c0.us && !pick.taken[t.n] && !pick.dnp[t.n] && t.pow != null).sort((a, b) => b.pow - a.pow).slice(0, 2).map(t => t.n);
+    if (A === 'allypick') { freshPick(); const best = ranking(c0.us, Object.keys(pick.order).length ? 'mine' : 'pow').filter(stillOpen).slice(0, 2).map(t => t.n);
       S.ally = { A:[c0.us].concat(best), B:(S.ally || { B:['', '', ''] }).B }; rTools(c0); return; }
     const om = e.target.closest('[data-openm]');
     if (om && !e.target.closest('[data-team]')) { const k = om.dataset.openm; S.openM = S.openM === k ? '' : k; rOurs(matchCtx()); S.sig = sigNow(); return; }
@@ -963,9 +1183,7 @@
     const th = e.target.closest('[data-sort]');
     if (th) { const k = th.dataset.sort, col = COLS.find(x => x[0] === k); S.sort = S.sort.k === k ? { k, d:-S.sort.d } : { k, d:col[3] }; rTools(matchCtx()); S.sig = sigNow(); return; }
     const pk = e.target.closest('[data-pick]');
-    if (pk) { const t = pk.dataset.t, a = pk.dataset.pick;
-      if (a === 'taken') pick.taken[t] = 1; else if (a === 'dnp') pick.dnp[t] = 1; else if (a === 'untaken') delete pick.taken[t]; else if (a === 'undnp') delete pick.dnp[t];
-      savePick(); rTools(matchCtx()); return; }
+    if (pk) { pickAct(pk.dataset.pick, pk.dataset.t); return; }
     if (e.target.closest('[data-act="find"]')) {
       S.filter = ''; rTools(matchCtx());
       const row = view.querySelector('#scTable tr.us'); if (row) row.scrollIntoView({ block:'center' });
@@ -990,14 +1208,31 @@
     S.sig = sigNow();
   });
   view.addEventListener('change', e => {
+    if (e.target.matches('[data-pnote]')) {
+      if (window.pageLocked && window.pageLocked('data')) return;
+      freshPick(); const n = e.target.dataset.pnote, v = e.target.value.trim().slice(0, 160);
+      if (v) pick.notes[n] = v; else delete pick.notes[n];
+      savePick(); return;
+    }
     if (e.target.id === 'scCmpAdd') { const n = (e.target.value.match(/\d{1,5}/) || [])[0]; if (n && S.t[n]) { S.cmp = (S.cmp || []).filter(x => x !== n).concat(n).slice(-6); rTools(matchCtx()); setTimeout(() => { const i = $('scCmpAdd'); if (i) i.focus(); }, 0); } else if (n) e.target.value = ''; return; }
     if (e.target.matches('[data-ally]')) { const k = e.target.dataset.ally, n = (e.target.value.match(/\d{1,5}/) || [''])[0]; S.ally[k[0]][+k[1]] = n; rTools(matchCtx()); return; }
     if (e.target.matches('[data-auto]')) { W.past.auto = e.target.checked; if (!W.past.auto) W.past.c = Math.round(S.c * 100); saveW(); compute(); render(); return; }
     if (e.target.matches('[data-w],[data-past]')) { compute(); render(); return; }   // slider let go: rebuild everything once
     const s = e.target.closest('[data-sel]'); if (!s) return;
     if (s.dataset.sel === 'metric') { cfg.tpwMetric = s.value; persist(); compute(); render(); }
-    else if (s.dataset.sel === 'pickBy') { S.pickBy = s.value; rTools(matchCtx()); }
+    else if (s.dataset.sel.startsWith('x:')) { cfg.xMetric = Object.assign({}, cfg.xMetric, { [s.dataset.sel.slice(2)]:s.value }); persist(); compute(); render(); }
+    else if (s.dataset.sel === 'pickBy') { S.pickBy = s.value; S.pickChosen = true; rTools(matchCtx()); }
+    else if (s.dataset.sel === 'brief') { S.briefM = s.value; rTools(matchCtx()); }
   });
+
+  // entries, a config or an imported file changed (here, or synced from another device)
+  addEventListener('qr-changed', () => {
+    if (!scoutOpen || !S.loaded || S.loading || !cfg.key || !evKey() || !window.scoutApps || window.scoutApps.raw() === S.xraw) return;
+    compute(); render();
+  });
+  addEventListener('scoutapps-changed', () => window.scoutInvalidate());
+  addEventListener('pit-changed', () => { if (scoutOpen && S.loaded && !S.loading) { rPanel(); if (['brief', 'compare', 'pick'].indexOf(S.tool) >= 0) rTools(matchCtx()); } });
+  addEventListener('adm-changed', () => { if (scoutOpen && S.loaded && !S.loading) rTools(matchCtx()); });
 
   function setOpen(v) {
     scoutOpen = !!v; view.hidden = !scoutOpen; syncViewTabs(); syncHH();

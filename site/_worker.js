@@ -2,14 +2,15 @@
 // Teams (access keys) are managed at /admin (admin.html) through the /api/admin/* routes below.
 // Those routes need the Cloudflare secret ADMIN_TOKEN (16+ characters) sent as "Authorization: Bearer <ADMIN_TOKEN>".
 
-const SHARED_KEYS = new Set(['__shared', 'frcTracker.live.v1', 'frcTracker.robot.v1', 'frcTracker.status.v1', 'frcTracker.pick.v1', 'frcTracker.drive.v1', 'frcTracker.show.v1', 'frcChecklist', 'frcBatteries', 'frcBatStyle', 'frcPit.layouts.v1', 'frcStaff.v1']);
+const SHARED_KEYS = new Set(['__shared', 'frcTracker.live.v1', 'frcTracker.robot.v1', 'frcTracker.status.v1', 'frcTracker.pick.v1', 'frcTracker.drive.v1', 'frcTracker.show.v1', 'frcChecklist', 'frcBatteries', 'frcBatStyle', 'frcPit.layouts.v1', 'frcStaff.v1', 'frcTracker.qrscout.v1', 'frcTracker.scoutApps.v1', 'frcTracker.otherApp.v1', 'frcTracker.pitScout.v1']);
+const TEAM_ONLY_KEYS = new Set(['frcTracker.pitScout.v1', 'frcTracker.pick.v1', 'frcTracker.qrscout.v1', 'frcTracker.otherApp.v1']);   // scouting data: never sent to family sign-ins
 const LIVE_KEY = 'frcTracker.live.v1';   // the pit screen's live state: changes all the time, so it never goes in the activity feed and can't be undone
 const TEAM_KEY = '__team';               // activity rows written by team tools (pit person, sign-outs)
 const UNDO_MAX = 200000;                 // before/after copies are only kept for items up to this size
 const MAX_VALUE = 900000;          // bytes per saved item
 const SESSION_DAYS = 60;
 // pages an admin can lock to read-only, and the saved items each one writes (the live pit screen and shared settings are never locked)
-const PAGE_KEYS = { tracker: ['frcTracker.status.v1'], pitmap: ['frcPit.layouts.v1'], data: ['frcTracker.pick.v1'], schedule: ['frcTracker.drive.v1', 'frcStaff.v1'], tasks: ['frcChecklist'], batteries: ['frcBatteries'], robot: ['frcTracker.robot.v1'], showcase: ['frcTracker.show.v1'], team: [] };
+const PAGE_KEYS = { tracker: ['frcTracker.status.v1'], pitmap: ['frcPit.layouts.v1'], data: ['frcTracker.pick.v1', 'frcTracker.qrscout.v1', 'frcTracker.scoutApps.v1', 'frcTracker.otherApp.v1', 'frcTracker.pitScout.v1'], schedule: ['frcTracker.drive.v1', 'frcStaff.v1'], tasks: ['frcChecklist'], batteries: ['frcBatteries'], robot: ['frcTracker.robot.v1'], showcase: ['frcTracker.show.v1'], team: [] };
 const PAGE_NAMES = Object.keys(PAGE_KEYS);
 const KEY_PAGE = {}; for (const pg of PAGE_NAMES) for (const k of PAGE_KEYS[pg]) KEY_PAGE[k] = pg;
 const isAdm = s => !!s && s.kind !== 'family' && !!s.admin;
@@ -56,6 +57,12 @@ const setup = db => ready || (ready = (async () => {
   if (!tcols.includes('label')) await db.prepare('ALTER TABLE teams ADD COLUMN label TEXT').run();
   if (!tcols.includes('admin_key')) await db.prepare('ALTER TABLE teams ADD COLUMN admin_key TEXT').run();   // plaintext on purpose: admins can reveal it in the Admin tab; only GET /api/tadmin/key returns it
   if (!scols.includes('admin')) await db.prepare('ALTER TABLE sessions ADD COLUMN admin INTEGER NOT NULL DEFAULT 0').run();
+  // admin account = a member flagged admin: signing in as them asks for the admin key on a second screen
+  const mcols = (await db.prepare("SELECT name FROM pragma_table_info('members')").all()).results.map(r => r.name);
+  if (!mcols.includes('admin')) {
+    await db.prepare('ALTER TABLE members ADD COLUMN admin INTEGER NOT NULL DEFAULT 0').run();
+    await db.prepare('UPDATE members SET admin = 1 WHERE EXISTS (SELECT 1 FROM sessions s WHERE s.team = members.team AND lower(s.name) = members.name_id AND s.admin = 1)').run();
+  }
 })().catch(e => { ready = null; throw e; }));
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -119,6 +126,80 @@ async function tpwGet(env, path, team, token, cacheSecs) {
   const out = { ok: true, data: d, at: Date.now() };
   if (ck) await caches.default.put(ck, new Response(JSON.stringify(out), { headers: { 'cache-control': 'max-age=' + cacheSecs, 'content-type': 'application/json' } }));
   return out;
+}
+
+// Only https://docs.google.com/spreadsheets/d/e/<id>/pub?output=csv, rebuilt from its parts so nothing else gets through.
+const SHEET_MAX = 1500000;
+function sheetUrl(text) {
+  let u; try { u = new URL(String(text)); } catch { return ''; }
+  const m = /^\/spreadsheets\/d\/e\/([\w-]{20,200})\/pub$/.exec(u.pathname);
+  if (u.protocol !== 'https:' || u.hostname !== 'docs.google.com' || u.port || u.username || u.password || !m || u.searchParams.get('output') !== 'csv') return '';
+  const gid = u.searchParams.get('gid');
+  return 'https://docs.google.com/spreadsheets/d/e/' + m[1] + '/pub?output=csv' + (/^\d{1,12}$/.test(gid || '') ? '&gid=' + gid + '&single=true' : '');
+}
+async function sheetGet(target) {
+  const bad = error => ({ error }), ac = new AbortController(), to = setTimeout(() => ac.abort(), 8000);
+  try {
+    let at = target, r;
+    for (let hop = 0; ; hop++) {
+      r = await fetch(at, { redirect: 'manual', signal: ac.signal });
+      if (r.status < 300 || r.status > 399) break;
+      const next = new URL(r.headers.get('location') || '', at);   // Google sends the file from googleusercontent.com
+      if (hop >= 3 || next.protocol !== 'https:' || next.port || !(next.hostname === 'docs.google.com' || next.hostname.endsWith('.googleusercontent.com'))) return bad('That sheet is not published to the web.');
+      at = next.toString();
+    }
+    if (!r.ok || !/^text\/csv\b/i.test(r.headers.get('content-type') || '')) return bad('That sheet is not published to the web as CSV.');
+    const rd = r.body.getReader(), dec = new TextDecoder(); let size = 0, csv = '';
+    for (;;) {
+      const { done, value } = await rd.read(); if (done) break;
+      size += value.byteLength;
+      if (size > SHEET_MAX) { await rd.cancel(); return bad('That sheet is too big.'); }
+      csv += dec.decode(value, { stream: true });
+    }
+    return { csv: csv + dec.decode() };
+  } catch { return bad('Could not reach Google Sheets.'); }
+  finally { clearTimeout(to); }
+}
+
+// family links never get the team's API keys. They see VIA_SERVER in place of a key and read TBA and Nexus through /api/proxy.
+const VIA_SERVER = 'via-server';
+const FAMILY_PLAIN = ['event', 'greenlight', 'stream', 'features', 'tc1', 'tc2'];   // the only shared settings copied to a family link
+function familyShared(v) {
+  let j = null; try { j = JSON.parse(v); } catch {}
+  j = j || {};
+  const out = {};
+  for (const f of FAMILY_PLAIN) if (j[f] != null) out[f] = j[f];
+  out.key = j.key ? VIA_SERVER : ''; out.nexus = j.nexus ? VIA_SERVER : ''; out.tpw = '';
+  return JSON.stringify(out);
+}
+// fixed hosts, and only the paths the site itself reads
+const EV = '\\d{4}[a-z0-9]{1,20}', TEAMP = 'frc\\d{1,5}';
+const PROXY = {
+  tba: { field: 'key', header: 'X-TBA-Auth-Key', base: 'https://www.thebluealliance.com/api/v3', env: 'TBA_BASE', paths: [
+    new RegExp('^/event/' + EV + '(/(simple|matches|rankings|oprs|teams|teams/simple))?$'),
+    new RegExp('^/team/' + TEAMP + '(/(simple|awards|years_participated|events|events/simple|events/\\d{4}/simple|matches/\\d{4}/simple|media/\\d{4}|event/' + EV + '/status))?$') ] },
+  nexus: { field: 'nexus', header: 'Nexus-Api-Key', base: 'https://frc.nexus/api/v1', env: 'NEXUS_BASE', paths: [new RegExp('^/event/' + EV + '(/(alliances|map|pits|inspection))?$')] },
+};
+async function proxyGet(env, team, which, path) {
+  const p = PROXY[which];
+  if (!p || !p.paths.some(re => re.test(path))) return json({ error: 'Not found.' }, 404);
+  const row = await env.DB.prepare('SELECT v FROM team_data WHERE team = ? AND k = ?').bind(team, '__shared').first();
+  let key = ''; try { key = String(JSON.parse(row.v)[p.field] || ''); } catch {}
+  if (!key || key === VIA_SERVER) return json({ error: 'Your team has not saved that key.' }, 404);
+  // short cache so a stand full of family phones does not use up the team's key
+  const ck = typeof caches !== 'undefined' ? new Request('https://proxy-cache.invalid/' + team + '/' + (await sha(key + which + path)).slice(0, 8).join('-')) : null;
+  if (ck) { const hit = await caches.default.match(ck); if (hit) return json(await hit.json()); }
+  let r, data;
+  try {
+    const ac = new AbortController(), to = setTimeout(() => ac.abort(), 10000);
+    r = await fetch((env[p.env] || p.base) + path, { headers: { accept: 'application/json', [p.header]: key }, redirect: 'manual', signal: ac.signal });
+    if (r.ok) data = await r.json();
+    clearTimeout(to);
+  } catch { return json({ error: 'Could not reach the data service.' }, 502); }
+  // their error pages are never passed on
+  if (!r.ok) return json({ error: 'The data service answered ' + r.status + '.' }, r.status === 404 ? 404 : 502);
+  if (ck) await caches.default.put(ck, new Response(JSON.stringify(data), { headers: { 'cache-control': 'max-age=20', 'content-type': 'application/json' } }));
+  return json(data);
 }
 
 // Owner-only team key management. Uses its own auth (env.ADMIN_TOKEN), not a team session.
@@ -233,10 +314,13 @@ export default {
           await env.DB.prepare('INSERT INTO fails (ip, n, since) VALUES (?, 1, ?) ON CONFLICT(ip) DO UPDATE SET n = ' + (fresh ? '1' : 'n + 1') + ', since = ' + (fresh ? '?' : 'since')).bind(...(fresh ? [ip, now, now] : [ip, now])).run();
           return json({ error: 'Team number or access token is wrong.' }, 401);
         }
+        // an admin account (flagged member) must pass a second step: the admin key. No session is made until then.
+        const nid0 = name.toLowerCase(), am = t.admin_key ? await env.DB.prepare('SELECT admin FROM members WHERE team = ? AND name_id = ?').bind(String(+team), nid0).first() : null;
+        if (am && am.admin && !adminKey) return json({ needsAdminKey: true });
         // an admin key typed here makes this an admin session; a wrong one is refused and counts toward the same limit
         let admin = 0;
         if (t.admin_key && adminKey) {
-          if (!(await same(adminKey, t.admin_key))) { await bumpFail(env.DB, ip, f, now); return json({ error: 'Wrong admin key. Leave it blank to sign in as a normal member.' }, 401); }
+          if (!(await same(adminKey, t.admin_key))) { await bumpFail(env.DB, ip, f, now); return json({ error: 'Wrong admin key.' }, 401); }
           admin = 1;
         }
         await env.DB.prepare('DELETE FROM fails WHERE ip = ?').bind(ip).run();
@@ -244,7 +328,7 @@ export default {
         // same person typed in any capital letters stays one member
         const mem = await env.DB.prepare('SELECT name FROM members WHERE team = ? AND name_id = ?').bind(teamId, nameId).first();
         const shown = mem ? mem.name : name;
-        await env.DB.prepare('INSERT INTO members (team, name_id, name, last_seen) VALUES (?, ?, ?, ?) ON CONFLICT(team, name_id) DO UPDATE SET last_seen = excluded.last_seen').bind(teamId, nameId, shown, now).run();
+        await env.DB.prepare('INSERT INTO members (team, name_id, name, last_seen, admin) VALUES (?, ?, ?, ?, ?) ON CONFLICT(team, name_id) DO UPDATE SET last_seen = excluded.last_seen, admin = CASE WHEN excluded.admin = 1 THEN 1 ELSE members.admin END').bind(teamId, nameId, shown, now, admin).run();
         const sid = rid();
         await env.DB.batch([
           env.DB.prepare('DELETE FROM sessions WHERE exp < ?').bind(now),
@@ -327,7 +411,7 @@ export default {
           if (!validKey(b.key)) return json({ error: 'The admin key needs 6 to 64 characters with no spaces.' }, 400);
           const r = await db.prepare('UPDATE teams SET admin_key = ? WHERE team = ? AND admin_key IS NULL').bind(b.key, s.team).run();
           if (!r.meta.changes) return json({ error: 'Someone else just set the admin key. Enter it with "Enter admin key" to become an admin.', keySet: true }, 409);
-          await db.batch([db.prepare('UPDATE sessions SET admin = 1 WHERE sid = ?').bind(req.headers.get('authorization').slice(7)), adminLog(db, s.team, s.name, 'set the first admin key', now)]);
+          await db.batch([db.prepare('UPDATE sessions SET admin = 1 WHERE sid = ?').bind(req.headers.get('authorization').slice(7)), db.prepare('UPDATE members SET admin = 1 WHERE team = ? AND name_id = ?').bind(s.team, s.name.toLowerCase()), adminLog(db, s.team, s.name, 'set the first admin key', now)]);
           return json({ ok: true, admin: true, keySet: true });
         }
         if (tp === '/api/tadmin/elevate' && req.method === 'POST') {
@@ -336,7 +420,7 @@ export default {
           const b = await rb();
           if (!trow.admin_key) return json({ error: 'This team has no admin key yet.', needsKey: true }, 409);
           if (!(await same(String(b.key || ''), trow.admin_key))) { await bumpFail(db, ip, f, now); return json({ error: 'Wrong admin key.' }, 401); }
-          await db.batch([db.prepare('UPDATE sessions SET admin = 1 WHERE sid = ?').bind(req.headers.get('authorization').slice(7)), ...(f ? [db.prepare('DELETE FROM fails WHERE ip = ?').bind(ip)] : [])]);
+          await db.batch([db.prepare('UPDATE sessions SET admin = 1 WHERE sid = ?').bind(req.headers.get('authorization').slice(7)), db.prepare('UPDATE members SET admin = 1 WHERE team = ? AND name_id = ?').bind(s.team, s.name.toLowerCase()), ...(f ? [db.prepare('DELETE FROM fails WHERE ip = ?').bind(ip)] : [])]);
           return json({ ok: true, admin: true });
         }
         if (!isAdm(s)) return ADMIN_ONLY();
@@ -374,6 +458,7 @@ export default {
           const on = b.admin ? 1 : 0;
           await db.batch([
             db.prepare('UPDATE sessions SET admin = ? WHERE team = ? AND lower(name) = ? AND kind IS NULL').bind(on, s.team, target),
+            db.prepare('UPDATE members SET admin = ? WHERE team = ? AND name_id = ?').bind(on, s.team, target),
             adminLog(db, s.team, s.name, (on ? 'made ' : 'removed admin from ') + m.name + (on ? ' an admin' : ''), now),
           ]);
           return json({ ok: true });
@@ -386,6 +471,9 @@ export default {
         }
         return json({ error: 'Not found.' }, 404);
       }
+
+      const px = /^\/api\/proxy\/(tba|nexus)(\/[a-z0-9_\/]+)$/.exec(url.pathname);
+      if (px && req.method === 'GET') return await proxyGet(env, s.team, px[1], px[2]);
 
       if (url.pathname === '/api/logout' && req.method === 'POST') {
         await env.DB.prepare('DELETE FROM sessions WHERE sid = ?').bind(req.headers.get('authorization').slice(7)).run();
@@ -419,9 +507,9 @@ export default {
           const mv = +mp || 0;
           msgs = +mp >= 0 && mmax > mv ? await msgsFor(env.DB, s.team, nameId, mv) : [];
         }
-        const act = lastAct ? r[1].results : [];
+        const act = lastAct ? r[1].results.filter(x => s.kind !== 'family' || !TEAM_ONLY_KEYS.has(x.k)) : [];
         const pt = r[3].results[0];
-        return json({ rows: r[0].results.map(x => ({ key: x.k, value: x.v, ts: x.ts, ver: x.ver, by: x.by_name })), act, actMax: lastAct ? null : ((r[1].results[0] && r[1].results[0].id) || 0), pit: pt ? { name_id: pt.name_id, name: pt.name, set_at: pt.set_at, device: pt.device || null } : null, msgs, mmax, now,
+        return json({ rows: r[0].results.filter(x => s.kind !== 'family' || !TEAM_ONLY_KEYS.has(x.k)).map(x => ({ key: x.k, value: s.kind === 'family' && x.k === '__shared' ? familyShared(x.v) : x.v, ts: x.ts, ver: x.ver, by: x.by_name })), act, actMax: lastAct ? null : ((r[1].results[0] && r[1].results[0].id) || 0), pit: pt ? { name_id: pt.name_id, name: pt.name, set_at: pt.set_at, device: pt.device || null } : null, msgs, mmax, now,
           adm: { admin: isAdm(s), keySet: !!(r[5].results[0] && r[5].results[0].ks), locks: Object.fromEntries(r[4].results.map(x => [x.page, 1])) } });
       }
 
@@ -432,7 +520,7 @@ export default {
           pitQuery(env.DB, s.team),
           membersQuery(env.DB, s.team, now),
         ]);
-        return json({ online: r[0].results.map(o => ({ name: o.name, view: o.view, seen: o.seen, role: o.role === 'family' ? 'family' : 'team' })), act: r[1].results, pit: pitInfo(r[2].results[0], r[0].results, now), members: r[3].results, now });
+        return json({ online: r[0].results.map(o => ({ name: o.name, view: o.view, seen: o.seen, role: o.role === 'family' ? 'family' : 'team' })), act: r[1].results.filter(x => s.kind !== 'family' || !TEAM_ONLY_KEYS.has(x.k)), pit: pitInfo(r[2].results[0], r[0].results, now), members: r[3].results, now });
       }
       if (url.pathname === '/api/msgs') {
         if (req.method === 'GET') {
@@ -548,6 +636,7 @@ export default {
       }
       { const hm = /^\/api\/history\/(\d{1,12})$/.exec(url.pathname);
         if (hm && req.method === 'GET') {
+          if (s.kind === 'family') return json({ error: 'Family links can only watch.' }, 403);
           const x = await env.DB.prepare('SELECT k, "before" AS b4, "after" AS af, undone FROM activity WHERE team = ? AND id = ?').bind(s.team, +hm[1]).first();
           if (!x || x.b4 == null || x.af == null) return json({ error: 'This change can no longer be undone.' }, 404);
           if (!isAdm(s)) { const who = await env.DB.prepare('SELECT name FROM activity WHERE team = ? AND id = ?').bind(s.team, +hm[1]).first(); if (!who || who.name !== s.name) return json({ error: 'Only an admin can undo someone else\'s change.' }, 403); }
@@ -569,6 +658,16 @@ export default {
         const cur0 = await env.DB.prepare('SELECT v, ts, ver FROM team_data WHERE team = ? AND k = ?').bind(s.team, b.key).first();
         const conflict = c => json({ conflict: true, value: c ? c.v : null, ver: c ? c.ver : 0, ts: c ? c.ts : 0 }, 409);
         if (base === 0 ? !!cur0 : (!cur0 || cur0.ver !== base)) return conflict(cur0);
+        if (b.key === '__shared') {   // the family placeholder is never saved over a real key
+          let nv = null, ov = null;
+          try { nv = JSON.parse(b.value); } catch {}
+          try { ov = JSON.parse(cur0.v); } catch {}
+          if (nv && (nv.key === VIA_SERVER || nv.nexus === VIA_SERVER)) {
+            for (const f of ['key', 'nexus']) if (nv[f] === VIA_SERVER) nv[f] = (ov && ov[f]) || '';
+            if (!nv.tpw && ov && ov.tpw) nv.tpw = ov.tpw;
+            b.value = JSON.stringify(nv);
+          }
+        }
         const write = base === 0
           ? env.DB.prepare('INSERT OR IGNORE INTO team_data (team, k, v, ts, by_name, ver) VALUES (?, ?, ?, ?, ?, 1)').bind(s.team, b.key, b.value, now, s.name)
           : env.DB.prepare('UPDATE team_data SET v = ?, ts = ?, by_name = ?, ver = ver + 1 WHERE team = ? AND k = ? AND ver = ?').bind(b.value, now, s.name, s.team, b.key, base);
@@ -586,6 +685,16 @@ export default {
           env.DB.prepare('UPDATE activity SET "before" = NULL, "after" = NULL WHERE team = ? AND ("before" IS NOT NULL OR "after" IS NOT NULL) AND id NOT IN (SELECT id FROM activity WHERE team = ? ORDER BY id DESC LIMIT 100)').bind(s.team, s.team),
         ]);
         return json({ ok: true, ver: base + 1, ts: now });
+      }
+
+      // pit scouting: read a Google Sheet that was "published to web" as CSV (the browser cannot do it reliably)
+      if (url.pathname === '/api/pitsheet' && req.method === 'POST') {
+        if (s.kind === 'family') return json({ error: 'Family links can only watch.' }, 403);
+        let b; try { b = await req.json(); } catch { return json({ error: 'Bad request.' }, 400); }
+        const target = sheetUrl(b && b.url);
+        if (!target) return json({ error: 'Only published Google Sheets CSV links are allowed.' }, 400);
+        const r = await sheetGet(target);
+        return r.error ? json({ error: r.error }, 502) : json({ csv: r.csv });
       }
 
       // Purple Warehouse: this server signs in for the team and passes the shared scouting table along
@@ -613,6 +722,7 @@ export default {
         }
       }
       if (url.pathname === '/api/tpw/data' && req.method === 'GET') {
+        if (s.kind === 'family') return json({ error: 'Scouting data is for team members.', off: true }, 404);
         const ev = String(url.searchParams.get('event') || '').toLowerCase();
         if (!/^\d{4}[a-z0-9]{1,20}$/.test(ev)) return json({ error: 'Bad event key.' }, 400);
         let r = await env.DB.prepare('SELECT token FROM tpw_login WHERE team = ?').bind(s.team).first(), auto = false;

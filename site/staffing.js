@@ -954,16 +954,10 @@
     const t = document.elementFromPoint(x, y), el = t && t.closest ? t.closest('[data-drop]') : null;
     if (!el || el.dataset.drop !== 'slot') { setOver(d, el); return; }
     setOver(d, null);
-    for (const s of between(d.last, { q:+el.dataset.q, k:el.dataset.k })) {
-      const bi = d.path.findIndex(p => same2(p, s)); d.last = s;
-      if (bi >= 0) { d.path.length = bi + 1; d.stop = null; continue; }   // went back over painted cells: shorten
-      if (d.move && s.q === d.q && s.k === d.k) d.move = null;
-      if (d.stop || d.move) continue;
-      if (d.src === 'slot' && !d.path.length && s.q === d.q && s.k !== d.k) { d.move = s; continue; }   // along the same match = move
-      if ((S[SK][s.q] || {})[s.k] === d.pid) continue;
-      const bk = cellBlock(d, s); if (bk) { d.stop = Object.assign({ c:s }, bk); continue; }
-      d.path.push(s);
-    }
+    // no trail: only the cell under the pointer is previewed, and only that cell is filled on release
+    const s = { q:+el.dataset.q, k:el.dataset.k }; d.last = s; d.path = []; d.stop = null; d.move = null;
+    if (d.src === 'slot' && s.q === d.q && s.k !== d.k) d.move = s;   // along the same match = move
+    else if ((S[SK][s.q] || {})[s.k] !== d.pid) { const bk = cellBlock(d, s); if (bk) d.stop = Object.assign({ c:s }, bk); else d.path.push(s); }
     paintPreview(d);
   }
   function loop() {

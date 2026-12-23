@@ -181,6 +181,7 @@
 </section>
 
 <section id="scoutView" hidden aria-label="Data">
+  <div class="sc-appsbar"><button type="button" id="btnScoutApps">Choose data sources</button><span id="saHint" role="status"></span></div>
   <div class="sc-bar" id="scBar" aria-label="Data sources"></div>
   <div class="sc-wrap">
     <div class="sc-card sc-ours" id="scOurs"></div>
@@ -379,8 +380,8 @@
   <label for="lTeam">Team number</label><input id="lTeam" inputmode="numeric" autocomplete="off" placeholder="e.g. 5842">
   <label for="lName">Your name</label><input id="lName" autocomplete="off" placeholder="First name">
   <label for="lTok">Access token</label><input id="lTok" type="text" class="secret" data-lpignore="true" data-1p-ignore="true" data-form-type="other" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Ask your team lead">
-  <label for="lAdm">Admin key (leave blank for a normal login)</label>
-  <div class="lg-adm"><input id="lAdm" type="text" class="secret" data-lpignore="true" data-1p-ignore="true" data-form-type="other" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Only admins need this"><button type="button" class="adm-eye" id="lAdmEye" aria-label="Hold to show the admin key" title="Hold to show">&#128065;</button></div>
+  <div id="lAdmWrap" hidden><div class="hint" style="margin-bottom:8px">This is an admin account. Enter your team's admin key to continue.</div><label for="lAdm">Admin key</label>
+  <div class="lg-adm"><input id="lAdm" type="text" class="secret" data-lpignore="true" data-1p-ignore="true" data-form-type="other" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Admin key"><button type="button" class="adm-eye" id="lAdmEye" aria-label="Hold to show the admin key" title="Hold to show">&#128065;</button></div><button type="button" id="lAdmBack" class="linkb" style="margin-top:8px">Back</button></div>
   <div class="err" id="lErr" style="min-height:18px;margin-top:10px"></div>
   <div style="display:flex;justify-content:flex-end;margin-top:10px"><button type="button" id="lGo" style="border-color:var(--accent)">Sign in</button></div>
   <div class="lg-demo"><button type="button" id="lDemo">See what it does: try the demo</button><span>No login needed. It runs on practice data and nothing is saved or sent.</span></div>
@@ -444,17 +445,7 @@
       <label>Nexus API key (optional)</label>
       <input id="fNexus" type="text" class="secret" data-lpignore="true" data-1p-ignore="true" data-form-type="other" spellcheck="false" autocapitalize="off" placeholder="Paste Nexus key" autocomplete="off">
       <details class="how"><summary>What is it for?</summary>Live queue status and official pit maps. Free at frc.nexus/api.</details>
-      <label>Purple Warehouse (your team's scouting)</label>
-      <div class="tpwbox">
-        <div id="tpwStat" style="font-size:13px;line-height:1.4;opacity:.8;margin:2px 0 6px">Checking...</div>
-        <div style="display:flex;gap:8px" id="tpwRow"><input id="fTPWTok" type="text" class="secret" data-lpignore="true" data-1p-ignore="true" data-form-type="other" spellcheck="false" autocapitalize="off" placeholder="Paste your team's TPW access token" autocomplete="off" style="flex:1"><button type="button" id="btnTPWSave">Connect</button></div>
-        <button type="button" id="btnTPWOff" hidden>Disconnect Purple Warehouse</button>
-      </div>
-      <details class="how"><summary>What is this?</summary>The access token your team uses to sign in at thepurplewarehouse.com. It is saved only on the Royal Event Monitor server for your team and never sent back to any screen. The server uses it to read the scouting your team entered in Purple Warehouse (plus what other teams share with you), and the Scouting tab shows it. You need to be signed in to your team here.</details>
-      <details class="how"><summary>TPS API key (data from other scouting apps)</summary>
-        <div style="display:flex;gap:8px;margin-top:6px"><input id="fTPW" type="text" class="secret" data-lpignore="true" data-1p-ignore="true" data-form-type="other" spellcheck="false" autocapitalize="off" placeholder="Paste a TPS API key" autocomplete="off" style="flex:1"><button type="button" id="btnTPW">Sign in to get a key</button></div>
-        <div style="margin-top:6px">Reads The Purple Standard, where other scouting apps send their data. Scouting entered in the Purple Warehouse app is not there; that comes from the access token above. Purple Warehouse's key sign-in is currently broken on their side (it returns no key).</div>
-      </details>
+      <div class="hint">Purple Warehouse and other scouting apps are set up in the Data tab, under Choose data sources.</div>
     </section>
     <section data-p="features" hidden>
       <p class="sc-intro">Turn off the parts your team doesn't use. Turned-off features disappear from the tabs and the Match Tracker. Nothing is deleted, so turning one back on brings everything back. When you're signed in, this applies to your whole team.</p>
@@ -515,7 +506,66 @@
   </div>
 </dialog>
 
+<dialog id="scAppsDlg" aria-label="Choose data sources">
+  <h2>Choose data sources</h2>
+  <p>Pick what the Data tab uses. Turning a source off hides it and keeps its data.</p>
+  <p class="sa-ro" id="saRo" hidden></p>
+  <section class="sa-app" data-app="tba">
+    <label class="sa-on"><input type="checkbox" data-appon="tba"> The Blue Alliance</label>
+    <div>Rankings, record and OPR on the Data tab. Match schedules and the Match Tracker keep working either way.</div>
+  </section>
+  <section class="sa-app" data-app="sb">
+    <label class="sa-on"><input type="checkbox" data-appon="sb"> Statbotics</label>
+    <div>EPA ratings.</div>
+  </section>
+  <section class="sa-app" data-app="tpw">
+    <label class="sa-on"><input type="checkbox" data-appon="tpw"> Purple Warehouse</label>
+    <div class="sa-body" data-body="tpw">
+      <label class="sa-on sa-sub"><input type="checkbox" data-appon="shared"> Include other teams&#8217; scouts</label>
+      <div class="tpwbox">
+        <div id="tpwStat" style="font-size:13px;line-height:1.4;opacity:.8;margin:2px 0 6px">Checking...</div>
+        <div style="display:flex;gap:8px" id="tpwRow"><input id="fTPWTok" type="text" class="secret" data-lpignore="true" data-1p-ignore="true" data-form-type="other" spellcheck="false" autocapitalize="off" placeholder="Paste your team's TPW access token" autocomplete="off" style="flex:1"><button type="button" id="btnTPWSave">Connect</button></div>
+        <button type="button" id="btnTPWOff" hidden>Disconnect Purple Warehouse</button>
+      </div>
+      <details class="how"><summary>What is this?</summary>The access token your team uses to sign in at thepurplewarehouse.com. It is saved only on the Royal Event Monitor server for your team and never sent back to any screen. The server uses it to read the scouting your team entered in Purple Warehouse (plus what other teams share with you), and the Data tab shows it. You need to be signed in to your team here.</details>
+      <details class="how"><summary>TPS API key (data from other scouting apps)</summary>
+        <div style="display:flex;gap:8px;margin-top:6px"><input id="fTPW" type="text" class="secret" data-lpignore="true" data-1p-ignore="true" data-form-type="other" spellcheck="false" autocapitalize="off" placeholder="Paste a TPS API key" autocomplete="off" style="flex:1"><button type="button" id="btnTPW">Sign in to get a key</button></div>
+        <div style="margin-top:6px">Reads The Purple Standard, where other scouting apps send their data. Scouting entered in the Purple Warehouse app is not there; that comes from the access token above. Purple Warehouse's key sign-in is currently broken on their side (it returns no key).</div>
+      </details>
+      <div class="sa-msg bad" id="tpsMsg" role="status"></div>
+    </div>
+  </section>
+  <section class="sa-app" data-app="qr">
+    <label class="sa-on"><input type="checkbox" data-appon="qr"> QRScout</label>
+    <div class="sa-body" data-body="qr">
+      <p>Scan and add entries in the QRScout tool on the Data tab.</p>
+      <div id="saQR"></div>
+    </div>
+  </section>
+  <section class="sa-app" data-app="other">
+    <label class="sa-on"><input type="checkbox" data-appon="other"> Other app</label>
+    <div class="sa-body" data-body="other">
+      <label for="saOtherPreset">Which app?</label>
+      <select id="saOtherPreset"><option value="">Any app (CSV or pasted rows)</option><option value="lovat">Lovat</option><option value="scoutradioz">ScoutRadioz</option><option value="maneuver">Maneuver (2025 CSV)</option></select>
+      <p id="saPresetHelp"></p>
+      <label for="saOtherName">App name</label>
+      <input id="saOtherName" type="text" maxlength="30" autocomplete="off" placeholder="Other app">
+      <p><input id="saOtherFile" type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" aria-label="Choose a CSV file"></p>
+      <textarea id="saOtherText" rows="3" spellcheck="false" placeholder="Or paste the rows here, header row first" aria-label="Paste rows"></textarea>
+      <div class="sa-row"><button type="button" id="saOtherImport">Check pasted rows</button><button type="button" id="saOtherDrop" hidden>Delete rows for this event</button></div>
+      <div id="saOtherPrev" hidden></div>
+      <label id="saOtherTcWrap" hidden>Team number column <select id="saOtherTc"></select></label>
+      <div id="saOtherSum"></div>
+      <div class="sa-msg" id="saOtherMsg" role="status"></div>
+    </div>
+  </section>
+  <div class="sa-row sa-end"><button type="button" id="saClose">Close</button></div>
+</dialog>
+
 <script src="app.js?v=BUILD"></script>
+<script src="qrscout.js?v=BUILD"></script>
+<script src="scoutapps.js?v=BUILD"></script>
+<script src="pitscout.js?v=BUILD"></script>
 <script src="scouting.js?v=BUILD"></script>
 <script src="pitmap.js?v=BUILD"></script>
 <script src="batteries.js?v=BUILD"></script>

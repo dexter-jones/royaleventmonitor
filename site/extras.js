@@ -519,10 +519,10 @@
 // Safe for many windows and many computers: one window per computer talks to the server, saves are merged field by field, and a save is refused (then merged) if someone saved first.
 (() => {
   const UNDOK = 'frcTeam.undo.v1', FPK = 'frcTeam.follow.v1', SESS = 'frcTeam.session.v1', STK = 'frcTeam.st.v1', PREF = 'frcTeam.prefs.v1', BAKK = 'frcTeam.bak.v1', VK = 'frcTeam.view.v1';
-  const TEAM_KEYS = ['frcTracker.live.v1', 'frcTracker.robot.v1', 'frcTracker.status.v1', 'frcTracker.pick.v1', 'frcTracker.drive.v1', 'frcTracker.show.v1', 'frcChecklist', 'frcBatteries', 'frcBatStyle', 'frcPit.layouts.v1', 'frcStaff.v1'];
+  const TEAM_KEYS = ['frcTracker.live.v1', 'frcTracker.robot.v1', 'frcTracker.status.v1', 'frcTracker.pick.v1', 'frcTracker.drive.v1', 'frcTracker.show.v1', 'frcChecklist', 'frcBatteries', 'frcBatStyle', 'frcPit.layouts.v1', 'frcStaff.v1', 'frcTracker.qrscout.v1', 'frcTracker.scoutApps.v1', 'frcTracker.otherApp.v1', 'frcTracker.pitScout.v1'];
   const ALL = ['__shared', ...TEAM_KEYS];
   const SHARED_CFG = ['key', 'nexus', 'tpw', 'event', 'greenlight', 'stream', 'features', 'tc1', 'tc2'];   // saved per team; everything else in settings stays on this computer
-  const LABEL = { 'frcTracker.live.v1':'Pit screen', __shared:'Settings', frcChecklist:'Pit tasks', frcBatteries:'Batteries', frcBatStyle:'Battery view', 'frcTracker.status.v1':'Queue status', 'frcTracker.pick.v1':'Scouting picks', 'frcTracker.drive.v1':'Drive team', 'frcTracker.show.v1':'Showcase', 'frcPit.layouts.v1':'Pit layouts', 'frcStaff.v1':'Schedule board', 'frcTracker.robot.v1':'Robot sheet', __team:'Team Hub tools' };
+  const LABEL = { 'frcTracker.pitScout.v1':'Pit scouting', 'frcTracker.scoutApps.v1':'Scouting apps', 'frcTracker.otherApp.v1':'Imported scouting', 'frcTracker.live.v1':'Pit screen', __shared:'Settings', frcChecklist:'Pit tasks', frcBatteries:'Batteries', frcBatStyle:'Battery view', 'frcTracker.status.v1':'Queue status', 'frcTracker.pick.v1':'Scouting picks', 'frcTracker.drive.v1':'Drive team', 'frcTracker.show.v1':'Showcase', 'frcPit.layouts.v1':'Pit layouts', 'frcStaff.v1':'Schedule board', 'frcTracker.robot.v1':'Robot sheet', 'frcTracker.qrscout.v1':'QRScout entries', __team:'Team Hub tools' };
   const rawSet = Storage.prototype.setItem, rawGet = Storage.prototype.getItem;
   const g = k => { try { return rawGet.call(localStorage, k); } catch { return null; } };
   const s = (k, v) => { try { rawSet.call(localStorage, k, v); } catch {} };
@@ -628,6 +628,25 @@
       } else if (k === 'frcTracker.pick.v1') {
         if ((b.ev || '') !== (c.ev || '') && c.ev) out.push('started a pick list for ' + sh(c.ev));
         [['taken', 'taken', 'not taken'], ['dnp', 'on the do-not-pick list', 'off the do-not-pick list']].forEach(([f, yes, no]) => { const o = b[f] || {}, n = c[f] || {}; Object.keys(Object.assign({}, o, n)).forEach(t => { if (!!o[t] !== !!n[t]) out.push('marked team ' + sh(t).replace(/^frc/, '') + ' ' + (n[t] ? yes : no)); }); });
+        if (!eq(b.order || {}, c.order || {})) out.push(Object.keys(c.order || {}).length ? 'changed our pick order' : 'cleared our pick order');
+        Object.keys(Object.assign({}, b.notes, c.notes)).filter(t => (b.notes || {})[t] !== (c.notes || {})[t]).forEach(t => out.push('updated the pick note for team ' + sh(t)));
+      } else if (k === 'frcTracker.qrscout.v1') {
+        const be = b.ev || {}, ce = c.ev || {};
+        Object.keys(Object.assign({}, be, ce)).forEach(ev => { const o = be[ev] || {}, n = ce[ev] || {}, add = Object.keys(n).filter(id => !o[id]).length, del = Object.keys(o).filter(id => !n[id]).length, at = ev ? ' for ' + sh(ev) : '';
+          if (add) out.push('added ' + add + (add === 1 ? ' entry' : ' entries') + at); if (del) out.push('deleted ' + del + (del === 1 ? ' entry' : ' entries') + at); });
+        if (!eq(b.cfg || null, c.cfg || null)) out.push(c.cfg ? 'loaded a config' : 'removed the config');
+        if (String(b.tc || '') !== String(c.tc || '')) out.push('changed the team number column');
+      } else if (k === 'frcTracker.scoutApps.v1') {
+        const ba = b.apps || {}, ca = c.apps || {};
+        [['tba', 'The Blue Alliance', true], ['sb', 'Statbotics', true], ['tpw', 'Purple Warehouse'], ['shared', 'other teams\u2019 scouts', true], ['qr', 'QRScout'], ['other', 'the other app']].forEach(([f, n, d]) => { const was = ba[f] == null ? !!d : ba[f], now = ca[f] == null ? !!d : ca[f]; if (was !== now) out.push('turned ' + n + (now ? ' on' : ' off')); });
+      } else if (k === 'frcTracker.otherApp.v1') {
+        const count = o => Object.values(o.ev || {}).reduce((n, x) => n + Object.keys(x).length, 0), d = count(c) - count(b);
+        if (d) out.push((d > 0 ? 'imported ' : 'deleted ') + Math.abs(d) + (Math.abs(d) === 1 ? ' row' : ' rows'));
+      } else if (k === 'frcTracker.pitScout.v1') {
+        const count = o => Object.values(o.ev || {}).reduce((n, x) => n + Object.keys(x).length, 0), d = count(c) - count(b);
+        if (d) out.push((d > 0 ? 'added ' : 'deleted ') + Math.abs(d) + (Math.abs(d) === 1 ? ' team' : ' teams'));
+        else if (!eq(b.ev || {}, c.ev || {})) out.push('updated pit answers');
+        if ((b.form || '') !== (c.form || '')) out.push(c.form ? 'saved the form link' : 'removed the form link');
       } else if (k === 'frcTracker.show.v1') {
         if (b.sec !== c.sec) out.push('set each Showcase slide to ' + c.sec + ' seconds');
       } else if (k === 'frcPit.layouts.v1') {
@@ -659,7 +678,7 @@
 
   // shared state
   // what a brand-new team's data looks like before anyone edits it, so the very first edits from two computers can still be merged
-  const DEF = { frcChecklist: JSON.stringify({ on:true, lead:2, key:'', items:['Battery', 'Bumpers', 'Radio', 'Code', 'Hardware', 'Pneumatics', 'Drive train'].map((n, i) => ({ id:'i' + i, name:n, ok:false })), issues:[] }) };
+  const DEF = { 'frcTracker.qrscout.v1':'{}', 'frcTracker.scoutApps.v1':'{}', 'frcTracker.otherApp.v1':'{}', 'frcTracker.pitScout.v1':'{}', frcChecklist: JSON.stringify({ on:true, lead:2, key:'', items:['Battery', 'Bumpers', 'Radio', 'Code', 'Hardware', 'Pneumatics', 'Drive train'].map((n, i) => ({ id:'i' + i, name:n, ok:false })), issues:[] }) };
   const sharedNow = () => { const j = P(g(LS) || '{}') || {}, o = {}; SHARED_CFG.forEach(k => { o[k] = j[k] == null ? '' : j[k]; }); return JSON.stringify(o); };
   const getCur = k => k === '__shared' ? sharedNow() : g(k);
   const emptyShared = v => Object.values(P(v) || {}).every(x => !x);
@@ -675,7 +694,7 @@
       if (before !== sharedNow()) { try { syncReg[LS] && syncReg[LS](); } catch {} fillSettings(); }
     } else { s(k, v); try { syncReg[k] && syncReg[k](); } catch {} }
   };
-  const fillSettings = () => { try { if ($('dlg').open) { $('fKey').value = cfg.key || ''; $('fNexus').value = cfg.nexus || ''; $('fTPW').value = cfg.tpw || ''; $('fStream').value = cfg.stream || ''; $('fGL').value = cfg.greenlight || ''; } } catch {} };
+  const fillSettings = () => { try { if ($('dlg').open) { $('fKey').value = cfg.key || ''; $('fNexus').value = cfg.nexus || ''; $('fStream').value = cfg.stream || ''; $('fGL').value = cfg.greenlight || ''; } } catch {} };
 
   const call = async (path, opt = {}) => {
     const ac = new AbortController(), to = setTimeout(() => ac.abort(), 12000);
@@ -713,10 +732,11 @@
     finally { $('btnTPWSave').disabled = false; }
   };
   $('btnTPWOff').onclick = async () => {
+    window.scoutApps?.keep();   // disconnecting must not also hide Purple Warehouse
     try { await call('/api/tpw/login', { method:'DELETE' }); window.scoutInvalidate?.(); } catch (e) { $('tpwStat').textContent = e.message; return; }
     tpwPaint();
   };
-  new MutationObserver(() => { if ($('dlg').open) tpwPaint(); }).observe($('dlg'), { attributes:true, attributeFilter:['open'] });
+  new MutationObserver(() => { if ($('scAppsDlg').open) tpwPaint(); }).observe($('scAppsDlg'), { attributes:true, attributeFilter:['open'] });
 
   // sign in / out
   dlg.addEventListener('cancel', e => e.preventDefault());
@@ -730,7 +750,7 @@
   };
   // Everything saved on this computer that belongs to one team (keys, event, checklist, batteries, scouting caches...). Looks, layouts and screen setup are kept.
   const LASTT = 'frcTeam.last.v1';
-  const TEAM_LOCAL = ['frcTracker.teams.v1', 'frcTracker.past.v1', 'frcTracker.sbCache.v1', 'frcTracker.rankmove.v1', 'frcTracker.cheer.v1', 'frcTracker.scoutSrc.v1', 'frcTracker.scoutTool.v1', 'frcCloud.v1', 'frcCloud.bak.v1', 'frcPit.media.v3', 'frcStaff.me.v1', 'frcStaff.rem.v1', 'frcTeam.msg.v1', 'frcTeam.msgbn.v1', BAKK];
+  const TEAM_LOCAL = ['frcTracker.teams.v1', 'frcTracker.past.v1', 'frcTracker.sbCache.v1', 'frcTracker.rankmove.v1', 'frcTracker.cheer.v1', 'frcTracker.scoutSrc.v1', 'frcTracker.scoutTool.v1', 'frcTracker.tpwSeen.v1', 'frcCloud.v1', 'frcCloud.bak.v1', 'frcPit.media.v3', 'frcStaff.me.v1', 'frcStaff.rem.v1', 'frcTeam.msg.v1', 'frcTeam.msgbn.v1', BAKK];
   const wipeTeamData = newTeam => {
     TEAM_KEYS.concat(TEAM_LOCAL).forEach(k => { try { localStorage.removeItem(k); } catch {} });
     const cur = P(g(LS) || '{}') || {};
@@ -746,9 +766,10 @@
     $('lGo').disabled = true; err.textContent = 'Signing in...';
     try {
       const d = await call('/api/login', { method:'POST', body:JSON.stringify({ team, name, token, ...(adminKey ? { adminKey } : {}) }) });
+      if (d.needsAdminKey) { err.textContent = ''; lgStep(2); $('lGo').disabled = false; return; }
       const prevTeam = g(LASTT) || String(cfg.team || '');
       sess = { sid:d.sid, team:d.team, name:d.name }; s(SESS, JSON.stringify(sess)); s(STK, ''); window.admApply?.({ admin:!!d.admin, keySet:!d.needsKey, locks:d.locks || {} });
-      $('lTok').value = ''; if ($('lAdm')) $('lAdm').value = ''; err.textContent = '';
+      $('lTok').value = ''; if ($('lAdm')) $('lAdm').value = ''; err.textContent = ''; lgStep(1);
       if (prevTeam && prevTeam !== d.team) {   // a different team than last time on this computer: nothing of the old team may stay or be uploaded
         wipeTeamData(d.team); s(LASTT, d.team); location.reload(); return;
       }
@@ -758,6 +779,15 @@
     } catch (e) { err.textContent = e.message || 'Could not sign in.'; }
     $('lGo').disabled = false;
   };
+  // Admin accounts get a second screen for the admin key (the server says so with needsAdminKey)
+  const lgStep = n => {
+    const two = n === 2;
+    ['lTeam', 'lName', 'lTok'].forEach(i => { $(i).hidden = two; const l = document.querySelector('#loginDlg label[for="' + i + '"]'); if (l) l.hidden = two; });
+    const h = document.querySelector('#loginDlg > .hint'); if (h) h.hidden = two;
+    $('lAdmWrap').hidden = !two; $('lGo').textContent = two ? 'Sign in as admin' : 'Sign in';
+    if (two) { $('lAdm').value = ''; $('lAdm').focus(); } else $('lAdm').value = '';
+  };
+  $('lAdmBack').onclick = () => { lgStep(1); err.textContent = ''; };
   $('lGo').onclick = go;
   dlg.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
   if (sess) { $('lName').value = sess.name; $('lTeam').value = sess.team; }
@@ -784,7 +814,7 @@
       catch (e) { if (/locked to admins|Only an admin/.test(e.message)) { if (u) { delete pu[k]; s(UNDOK, JSON.stringify(pu)); } return; } throw e; }
       if (r.ok) { S.k[k] = { ver:r.ver, base:cur }; if (pu[k]) { delete pu[k]; s(UNDOK, JSON.stringify(pu)); } return; }
       if (r.value == null) { delete S.k[k]; continue; }
-      const merged = m3(P(b0), P(cur), P(r.value), k);   // somebody saved first: keep both sets of changes
+      const merged = m3(P(b0), P(getCur(k) || cur), P(r.value), k);   // somebody saved first: keep both sets of changes (re-read: more may have been added while saving)
       setLocal(k, JSON.stringify(merged)); S.k[k] = { ver:r.ver, base:r.value };
     }
   }
@@ -817,7 +847,8 @@
       for (const r of d.rows) {
         const st = S.k[r.key], cur = getCur(r.key), dirty = st && cur != null && canon(cur) !== canon(st.base);
         if (!st && cur != null && canon(cur) !== canon(r.value)) backup(r.key, cur);
-        if (dirty) { setLocal(r.key, JSON.stringify(m3(P(st.base), P(cur), P(r.value), r.key))); changed = true; }
+        const fresh = (r.key === 'frcTracker.qrscout.v1' || r.key === 'frcTracker.otherApp.v1' || r.key === 'frcTracker.pitScout.v1') && !st && cur != null;   // scans made before this device ever synced: keep them
+        if (dirty || fresh) { setLocal(r.key, JSON.stringify(m3(st ? P(st.base) : {}, P(cur), P(r.value), r.key))); changed = true; }
         else if (!st || canon(cur || '') !== canon(r.value)) { setLocal(r.key, r.value); changed = true; }
         S.k[r.key] = { ver:r.ver, base:r.value };
         S.since = Math.max(S.since, r.ts);
@@ -1032,7 +1063,7 @@
     $('tmOnFam').innerHTML = fm.length ? fm.map(row).join('') : '<div class="tm-empty">Nobody in family mode.</div>';
     $('tmOnTeamN').textContent = tm.length ? '(' + tm.length + ')' : ''; $('tmOnFamN').textContent = fm.length ? '(' + fm.length + ')' : '';
     $('tmMem').innerHTML = members.length ? members.map(m => { const you = m.name_id === me;
-      return `<div class="tm-row tm-mrow"><div><b>${esc(m.name)}${you ? ' (you)' : ''}</b>${pit && m.name_id === pit.name_id ? ' <span class="tm-badge">PIT</span>' : ''}${m.admin ? ' <span class="tm-badge tm-adm">Admin</span>' : ''}<span>Last seen ${ago(m.last_seen)} &middot; ${m.devices} device${m.devices === 1 ? '' : 's'} signed in</span></div></div>`; }).join('') : '<div class="tm-empty">Nobody yet.</div>';
+      return `<div class="tm-row tm-mrow"><div><div class="tm-nm"><b>${esc(m.name)}${you ? ' (you)' : ''}</b>${pit && m.name_id === pit.name_id ? '<span class="tm-badge">PIT</span>' : ''}${m.admin ? '<span class="tm-badge tm-adm">Admin</span>' : ''}</div><span>Last seen ${ago(m.last_seen)} &middot; ${m.devices} device${m.devices === 1 ? '' : 's'} signed in</span></div></div>`; }).join('') : '<div class="tm-empty">Nobody yet.</div>';
     // filters keep what is picked
     const pn = [...new Set(hNew.concat(hOld).map(r => r.name))].sort((a, b) => a.localeCompare(b)), fp = $('tmFPerson');
     fp.innerHTML = '<option value="">Everyone</option>' + pn.map(n => `<option value="${esc(n.toLowerCase())}">${esc(n)}</option>`).join(''); fp.value = pn.some(n => n.toLowerCase() === fPerson) ? fPerson : '';

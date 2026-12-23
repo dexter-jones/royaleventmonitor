@@ -7,6 +7,31 @@ const LS = 'frcTracker.v1', TKEY = 'frcTracker.teams.v1';
 // Team invite link: #setup=<code> saves the keys in this browser, then clears the address bar.
 try { const m = /[#&]setup=([A-Za-z0-9_-]+)/.exec(location.hash); if (m) { const d = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g,'+').replace(/_/g,'/'))))); const o = Object.assign(JSON.parse(localStorage.getItem(LS) || '{}'), d); localStorage.setItem(LS, JSON.stringify(o)); history.replaceState(null, '', location.pathname + location.search); } } catch (e) {}
 let cfg = Object.assign({ key:'', event:'', team:'', stream:'', greenlight:'', nexus:'', poll:30, alert:2, demo:false, demoEvent:'', demoReal:true, speed:10, start:1, theme:'pblack', style:'classic', layout:'side', size:'large', text:'M' }, JSON.parse(localStorage.getItem(LS) || '{}'));
+// family links are never given the team's API keys: drop any this browser still holds, and read TBA and Nexus through our server
+const famSession = () => { try { const s = JSON.parse(localStorage.getItem('frcTeam.session.v1')); return s && s.kind === 'family' ? s : null; } catch { return null; } };
+(() => {
+  if (!famSession() || localStorage.getItem('remSbx.v1') != null) return;   // the guided demo puts the real settings back by itself
+  const real = v => !!v && v !== 'via-server';
+  const holds = o => !!o && (real(o.key) || real(o.nexus) || !!o.tpw);
+  let changed = false;
+  for (const f of ['key', 'nexus']) if (real(cfg[f])) { cfg[f] = 'via-server'; changed = true; }
+  if (cfg.tpw) { cfg.tpw = ''; changed = true; }
+  try {
+    if (changed) localStorage.setItem(LS, JSON.stringify(cfg));
+    // older copies of the shared settings: the sync state, its backup and the undo list
+    const parse = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+    const inner = v => { try { return JSON.parse(v); } catch { return null; } };
+    const st = parse('frcTeam.st.v1'), bak = parse('frcTeam.bak.v1');
+    if (changed || holds(inner((((st || {}).k || {}).__shared || {}).base))) localStorage.removeItem('frcTeam.st.v1');   // the next sync then reads everything again
+    if (changed || holds(inner(((bak || {}).__shared || {}).v))) localStorage.removeItem('frcTeam.bak.v1');
+    if (changed) localStorage.removeItem('frcTeam.undo.v1');
+  } catch {}
+})();
+const netFetch = window.fetch;
+window.fetch = function (u, o) {
+  const m = typeof u === 'string' && /^https:\/\/(www\.thebluealliance\.com\/api\/v3|frc\.nexus\/api\/v1)(\/.*)$/.exec(u), s = m && famSession();
+  return s ? netFetch.call(window, '/api/proxy/' + (m[1].startsWith('frc') ? 'nexus' : 'tba') + m[2], { headers:{ authorization:'Bearer ' + s.sid } }) : netFetch.apply(window, arguments);
+};
 let timer = null, lastMatches = [], eventInfo = null;
 const demo = { matches:null, step:0, team:null, to:null, webcasts:[], vidKey:null, api:null, ytUrl:'' };
 // Schedule clock for the staffing/drive/pit boards. In demo mode the match countdowns use a fake 7-minute pace, but these boards use the replayed event's REAL schedule times, with "now" = the real time of the match the demo is on.
@@ -1435,7 +1460,7 @@ function lockEventFields() {
 }
 $('btnSettings').onclick = () => {
   $('fKey').value = cfg.key; $('fEvent').value = cfg.event; $('fTeam').value = cfg.team;
-  $('fStream').value = cfg.stream; $('fNexus').value = cfg.nexus || ''; $('fTPW').value = cfg.tpw || ''; $('fGL').value = cfg.greenlight || ''; $('fPoll').value = cfg.poll; $('fAlert').value = cfg.alert;
+  $('fStream').value = cfg.stream; $('fNexus').value = cfg.nexus || ''; $('fGL').value = cfg.greenlight || ''; $('fPoll').value = cfg.poll; $('fAlert').value = cfg.alert;
   setMode(cfg.demo ? 'demo' : 'live'); $('fDemoEvent').value = cfg.demoEvent; $('fSpeed').value = cfg.speed; $('fDemoReal').checked = cfg.demoReal !== false; $('fStart').value = cfg.start;
   lockEventFields();
   $('err').textContent = ''; $('dlg').showModal(); setSTab(!cfg.key ? 'keys' : 'event'); loadWebcasts(); loadPast(); loadMyEvents();
@@ -1466,7 +1491,7 @@ $('btnSave').onclick = () => {
   let gl = $('fGL').value.trim();
   if (gl && !/^https?:\/\//i.test(gl)) gl = 'http://' + gl;
   window.__prevCfg = Object.assign({}, cfg);
-  cfg = Object.assign({}, cfg, { key:$('fKey').value.trim(), event:ev, team, stream:$('fStream').value.trim(), nexus:$('fNexus').value.trim(), tpw:$('fTPW').value.trim(), greenlight:gl, poll:$('fPoll').value, alert:$('fAlert').value,
+  cfg = Object.assign({}, cfg, { key:$('fKey').value.trim(), event:ev, team, stream:$('fStream').value.trim(), nexus:$('fNexus').value.trim(), greenlight:gl, poll:$('fPoll').value, alert:$('fAlert').value,
           demo:$('fDemo').checked, demoEvent, demoReal:$('fDemoReal').checked, speed:$('fSpeed').value, start:$('fStart').value });
   const prev = window.__prevCfg || {}; delete window.__prevCfg;
   persist();
@@ -1687,7 +1712,7 @@ $('btnRefresh').onclick = () => { if (scoutOpen) window.scoutReload?.(); else if
 
 // Purple Warehouse sign-in: send the user to TPW, read the key back from the redirect
 function tpwConnect() {
-  if (!/^https?:$/.test(location.protocol)) { $('err').textContent = 'Open the tracker from a web address (for example by double-clicking Start-Royal-Event-Monitor.bat) first. Purple Warehouse has to redirect back to a real address, not a file.'; return; }
+  if (!/^https?:$/.test(location.protocol)) { $('tpsMsg').textContent = 'Open the tracker from a web address (for example by double-clicking Start-Royal-Event-Monitor.bat) first. Purple Warehouse has to redirect back to a real address, not a file.'; return; }
   // Query style, so a plain local server (python http.server) can serve the page that TPW sends you back to.
   const req = { site:location.hostname, redirect:location.origin + location.pathname + '?tpwauth=<DATA>', scopes:['tps.entry.get', 'tpw.teamNumber'] };
   // Base64 can contain "/" or "+", and a "/" in the path makes TPW answer "Not Found". Spaces are legal JSON whitespace, so shift until it is only letters and digits.
@@ -1709,15 +1734,15 @@ window.tpwJustReturned = false; window.tpwMsg = '';
     let raw = decodeURIComponent(rawIn).replace(/ /g, '+').replace(/-/g, '+').replace(/_/g, '/'); while (raw.length % 4) raw += '=';
     const d = JSON.parse(atob(raw)), det = d && d.body && d.body.details;
     step = 'save';
-    if (d.success && det && det.key) { cfg.tpw = det.key; persist(); showToast('Purple Warehouse connected' + (det.teamNumber ? ' for team ' + det.teamNumber : '') + '.', true); window.scoutInvalidate?.(); window.tpwMsg = 'Purple Warehouse connected. Your key is filled in below. Click Save to keep it.'; }
+    if (d.success && det && det.key) { cfg.tpw = det.key; persist(); showToast('Purple Warehouse connected' + (det.teamNumber ? ' for team ' + det.teamNumber : '') + '.', true); window.scoutInvalidate?.(); window.tpwMsg = 'Purple Warehouse connected. Your key is saved.'; }
     else if (d.success && det && !det.key) { window.tpwMsg = 'Purple Warehouse approved the sign-in' + (det.teamNumber ? ' for team ' + det.teamNumber : '') + ' but sent back no API key (key: null). This is a bug on Purple Warehouse\'s server: its sign-in page leaves out a required setting, so every key it tries to make fails to save. Nothing is wrong with your account. Once the TPW team fixes it, press Connect again, or paste a key below.'; showToast(window.tpwMsg); }
     else { showToast('Purple Warehouse sign-in was cancelled or rejected. No key was saved.'); window.tpwMsg = 'Purple Warehouse sign-in was cancelled or rejected. No key was saved.'; }
-  } catch (e) { showToast('Could not read the Purple Warehouse sign-in response (' + step + ': ' + (e && e.message || e) + '). Paste the key manually in Settings instead.'); window.tpwMsg = 'Could not read the Purple Warehouse response (' + step + ': ' + (e && e.message || e) + '). Paste the key manually instead.'; console.error('TPW auth', e); }
+  } catch (e) { showToast('Could not read the Purple Warehouse sign-in response (' + step + ': ' + (e && e.message || e) + '). Paste the key manually in Choose data sources instead.'); window.tpwMsg = 'Could not read the Purple Warehouse response (' + step + ': ' + (e && e.message || e) + '). Paste the key manually instead.'; console.error('TPW auth', e); }
 })();
 
 applyLook();
 updateGL();
 renderStream();
 if (cfg.key && cfg.team && (cfg.demo ? cfg.demoEvent : cfg.event)) start(); else $('btnSettings').click();
-if (window.tpwJustReturned) { $('btnSettings').click(); setSTab('keys'); $('err').textContent = window.tpwMsg; }   // show Settings (toasts hide behind the dialog)
+if (window.tpwJustReturned) addEventListener('load', () => { if (window.scoutApps) { window.scoutApps.open('tpw'); $('tpsMsg').textContent = window.tpwMsg; } });   // show the scouting menu (toasts hide behind dialogs)
 

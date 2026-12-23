@@ -229,7 +229,7 @@ window.staffDay = SD.day; window.staffTime = SD.t;
     const vr = view.getBoundingClientRect(); if (e.clientY < vr.top + 90) view.scrollTop -= 18; else if (e.clientY > vr.bottom - 60) view.scrollTop += 18;
     const c = cellAtPt(e.clientX, e.clientY); if (!c) return; const x = +c.dataset.x, ms = gridMs(); clearPv(); dr.stop = '';
     if (dr.kind === 'paint') {
-      if (dr.a < 0) { dr.a = x; dr.r = c.dataset.r; } const s = x >= dr.a ? 1 : -1; dr.path = [];
+      dr.r = c.dataset.r; dr.a = x; const s = 1; dr.path = [];   // no trail: only the cell under the pointer
       for (let i = dr.a; i !== x + s; i += s) { const m = ms[i]; if (!m) break; const w = why(m.key, dr.r, dr.name); if (w) { dr.stop = w; const el = cellEl(i, dr.r); if (el) el.classList.add('st-pvx'); break; } dr.path.push(i); const el = cellEl(i, dr.r); if (el) el.classList.add('st-pv'); }
       ghost.textContent = dr.name + (dr.path.length ? ' \u2022 ' + dr.path.length + ' match' + (dr.path.length === 1 ? '' : 'es') : '') + (dr.stop ? ' \u2022 stopped' : ''); ghost.classList.toggle('stop', !!dr.stop);
     } else if (dr.kind === 'mv') {

@@ -69,7 +69,7 @@
     try {
       if (typeof cfg !== 'undefined' && cfg && (cfg.event || cfg.key)) return false;
       if (!ckDefault(P(lsGet('frcChecklist')))) return false;
-      return ['frcBatteries', 'frcStaff.v1', 'frcTracker.drive.v1', 'frcTracker.show.v1', 'frcTracker.robot.v1', 'frcPit.layouts.v1', 'frcTracker.pick.v1'].every(k => emptyVal(lsGet(k)));
+      return ['frcBatteries', 'frcStaff.v1', 'frcTracker.drive.v1', 'frcTracker.show.v1', 'frcTracker.robot.v1', 'frcPit.layouts.v1', 'frcTracker.pick.v1', 'frcTracker.qrscout.v1', 'frcTracker.scoutApps.v1', 'frcTracker.otherApp.v1', 'frcTracker.pitScout.v1'].every(k => emptyVal(lsGet(k)));
     } catch { return false; }
   }
   const rowEmpty = r => r.key === 'frcChecklist' ? ckDefault(P(r.value)) : r.key === 'frcTracker.live.v1' ? true : emptyVal(r.value);
