@@ -1,8 +1,8 @@
-// The on/off choice is one shared item { apps:{ tba, sb, tpw, shared, qr, other } }. Imported rows are saved in the same shape as QRScout entries,
+// The on/off choice is one shared item { apps:{ tba, sb, tpw, shared, qr, fs, other } }. Imported rows are saved in the same shape as QRScout entries,
 // so the same team merge and the same per-team maths work for both. Written without ?. and ?? so older iPads can read this file.
 (() => {
   const APPS = 'frcTracker.scoutApps.v1', OTHER = 'frcTracker.otherApp.v1', QR = 'frcTracker.qrscout.v1', SEEN = 'frcTracker.tpwSeen.v1';
-  const IDS = ['tba', 'sb', 'tpw', 'shared', 'qr', 'other'];
+  const IDS = ['tba', 'sb', 'tpw', 'shared', 'qr', 'fs', 'other'];
   const DEFAULT_ON = ['tba', 'sb', 'shared'];   // on until someone switches them off ('shared' is other teams' scouts in Purple Warehouse)
   const LIMIT = 850000;   // the server refuses items over 900000
 
@@ -143,6 +143,27 @@
   // the settings menu
   const dlg = $('scAppsDlg');
   const otherSay = (t, bad) => { const m = $('saOtherMsg'); if (m) { m.textContent = t; m.classList.toggle('bad', !!bad); } };
+  // wide screens: a list of sources on the left, the chosen one's setup on the right. Phones show every source in one column instead.
+  const NAV = [['Public stats'], ['tba', 'The Blue Alliance', 'Rankings, record, OPR'], ['sb', 'Statbotics', 'EPA ratings'], ['Scouting apps'], ['tpw', 'Purple Warehouse', 'Your team\u2019s scouting'], ['qr', 'QRScout', 'Scanned QR codes'], ['fs', 'FieldScout', 'Team averages'], ['other', 'Other app', 'CSV file or pasted rows']];
+  const nav = $('saNav'); let cur = 'tba';
+  nav.innerHTML = NAV.map(x => x.length === 1 ? '<h3>' + x[0] + '</h3>' : '<div class="sa-item" data-nav="' + x[0] + '"><button type="button" class="sa-pick"><b>' + x[1] + '</b><span>' + x[2] + '</span></button><label class="sw"><input type="checkbox" data-navon="' + x[0] + '" aria-label="Use ' + x[1] + '"><i></i></label></div>').join('');
+  NAV.forEach(x => { if (x.length < 2) return; const p = document.createElement('div'); p.className = 'sa-off'; p.innerHTML = '<p>This source is off, so the Data tab does not use it.</p><button type="button" class="pri" data-turnon="' + x[0] + '">Turn on ' + x[1] + '</button>'; dlg.querySelector('[data-app="' + x[0] + '"]').appendChild(p); });
+  const flip = id => dlg.querySelector('[data-appon="' + id + '"]').click();
+  function show(id) { cur = id; dlg.querySelectorAll('.sa-app').forEach(s => s.classList.toggle('cur', s.dataset.app === id)); nav.querySelectorAll('.sa-item').forEach(i => { const c = i.dataset.nav === id; i.classList.toggle('cur', c); i.querySelector('.sa-pick').setAttribute('aria-current', c ? 'true' : 'false'); }); dlg.querySelector('.sa-panes').scrollTop = 0; }
+  function paintNav() {
+    NAV.forEach(x => {
+      if (x.length < 2) return; const id = x[0], box = dlg.querySelector('[data-appon="' + id + '"]'), it = nav.querySelector('[data-nav="' + id + '"]'), sw = it.querySelector('input'), sub = it.querySelector('.sa-pick span');
+      sw.checked = box.checked; sw.disabled = box.disabled; it.classList.toggle('off', !box.checked);
+      const off = dlg.querySelector('[data-app="' + id + '"] .sa-off'); off.hidden = box.checked; off.querySelector('button').disabled = box.disabled;
+      const st = id === 'tpw' ? $('tpwStat').textContent : id === 'fs' ? $('fsStatus').textContent : '', ok = /^Connected/.test(st), bad = box.checked && !!st && !ok && !/^Checking/.test(st);
+      sub.textContent = !box.checked ? 'Off' : ok ? 'Connected' : bad ? 'Not connected' : x[2]; sub.classList.toggle('warn', bad);
+    });
+  }
+  nav.addEventListener('click', e => { const b = e.target.closest('.sa-pick'); if (b) show(b.parentNode.dataset.nav); });
+  nav.addEventListener('change', e => { const id = e.target.dataset.navon; if (id) { flip(id); show(id); } });
+  dlg.addEventListener('click', e => { const id = e.target.dataset.turnon; if (id) flip(id); });
+  [$('tpwStat'), $('fsStatus')].forEach(e => new MutationObserver(paintNav).observe(e, { childList:true, characterData:true, subtree:true }));
+  show(cur);
   function paint() {
     const ro = locked(), fam = !!(me() && me().fam);
     $('saRo').hidden = !ro;
@@ -152,6 +173,7 @@
     $('btnTPWSave').disabled = ro;
     if (document.activeElement !== $('fTPW')) $('fTPW').value = cfg.tpw || '';
     if (window.qrScout) window.qrScout.renderConfig($('saQR'));
+    if (window.fieldScout) window.fieldScout.paintMenu();
     const d = read(OTHER), ev = curEv(), n = Object.keys((d.ev && d.ev[ev]) || {}).length;
     if (document.activeElement !== $('saOtherName')) $('saOtherName').value = d.name || '';
     const cols = d.cfg ? d.cfg.cols : [], s = d.cfg && window.qrScout ? window.qrScout.summaryOf(d, ev) : null, tc = s ? s.tc : -1;
@@ -159,6 +181,7 @@
     $('saOtherTc').innerHTML = '<option value="">' + (tc < 0 ? 'Choose one' : 'Automatic') + '</option>' + cols.map((c, i) => '<option value="' + i + '"' + (i === tc ? ' selected' : '') + '>' + window.qrScout.esc(c.l) + '</option>').join('');
     $('saOtherSum').textContent = !ev ? 'Choose an event in Settings before importing.' : n + (n === 1 ? ' row' : ' rows') + ' saved for ' + ev + (n && tc < 0 ? '. Choose the team number column.' : '.');
     $('saOtherDrop').hidden = !n;
+    paintNav();
   }
   function open(focus) {
     otherSay('');
@@ -167,7 +190,7 @@
     if (!dlg.open) dlg.showModal();
     paint();
     const s = focus && dlg.querySelector('[data-app="' + focus + '"]');
-    if (s) { const d = s.querySelector('details'); if (d) d.open = true; s.scrollIntoView({ block:'nearest' }); }
+    if (s) { show(focus); const d = s.querySelector('details'); if (d) d.open = true; s.scrollIntoView({ block:'nearest' }); }
   }
   const presetId = () => $('saOtherPreset').value;
   const appKey = () => ($('saOtherName').value.trim() || (PRESETS[presetId()] || {}).name || 'Other app').toLowerCase().slice(0, 30);

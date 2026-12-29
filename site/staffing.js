@@ -277,7 +277,7 @@
   const tabOn = v => ui.sec === v;
   function barHTML() {
     const seg = [['drive', 'Drive', 'Who drives our matches'], ['pit', 'Pit', 'Pit crew, pit scouting and safety'], ['scout', 'Scouting', 'Stands and pit scouts'], ['people', 'People', 'Everyone and where they go']], sc = isBd();
-    return `<div class="st-top"><div class="st-seg" role="tablist" aria-label="Schedule sections">${seg.map(([v, n, h]) => `<button type="button" role="tab" aria-selected="${tabOn(v)}" class="${tabOn(v) ? 'on' : ''}" data-s="sec" data-v="${v}" title="${h}">${n}${v === 'pit' ? ' <small>' + new Set(Object.keys(S.sh).map(k => S.sh[k].p).concat(Object.keys(S.sf).map(q => (S.sf[q] || {}).sf)).filter(id => S.p[id])).size + '</small>' : v === 'people' ? ' <small>' + Object.keys(S.p).length + '</small>' : ''}</button>`).join('')}</div>
+    return `<div class="st-top"><div class="st-seg" role="tablist" aria-label="Schedule sections">${seg.map(([v, n, h]) => `<button type="button" role="tab" aria-selected="${tabOn(v)}" class="${tabOn(v) ? 'on' : ''}" data-s="sec" data-v="${bx(v)}" title="${h}">${n}${v === 'pit' ? ' <small>' + new Set(Object.keys(S.sh).map(k => S.sh[k].p).concat(Object.keys(S.sf).map(q => (S.sf[q] || {}).sf)).filter(id => S.p[id])).size + '</small>' : v === 'people' ? ' <small>' + Object.keys(S.p).length + '</small>' : ''}</button>`).join('')}</div>
       <span class="sd-date" ${SD.days().length === 1 ? '' : 'hidden'}>${SD.days().length === 1 ? bx(SD.dayK(SD.days()[0])) : ''}</span>${sc ? '' : `<div class="st-ub">${whoBtn()}${ub()}</div>`}</div>${sc || !LEDE[ui.sec] ? '' : `<p class="st-lede">${bx(LEDE[ui.sec])}</p>`}`;
   }
   function allWarns() { const o = []; QL.forEach((r, i) => { if (r.done) return; warnsFor(r, i).forEach(x => { if (x.t !== 'emp') o.push({ q:r.n, s:x.s }); }); }); return o; }
@@ -285,7 +285,7 @@
   function clearCounts() { let slots = 0, rows = 0; Object.keys(S[SK]).forEach(q => { const n = SL.filter(k => S[SK][q][k]).length; if (n) { slots += n; rows++; } }); return { slots, rows, ps:0 }; }
   function tbHTML() {
     const ro = isRO(), r = QL.find(x => x.n === T.focus), aw = allWarns().length, d = r ? '' : ' disabled', from = r ? 'Qual ' + r.n : 'the selected match', cc = clearCounts(), nn = sfm() ? 'safety person' : 'six scouts';
-    const bt = (a, l, t, c) => `<button type="button" class="st-b ${c || ''}" data-s="${a}" title="${bx(t)}"${d}>${l}</button>`;
+    const bt = (a, l, t, c) => `<button type="button" class="st-b ${c || ''}" data-s="${bx(a)}" title="${bx(t)}"${d}>${l}</button>`;
     const g = (x, lb) => `<span class="st-g" role="group"${lb ? ` aria-label="${lb}"` : ''}>${x}</span>`;
     const ed = ro ? '' : g(bt('auto', 'Auto-fill \u25B8', 'Preview, then fill empty slots from ' + from, 'pri'), 'Auto-fill')
       + g(bt('copy1', 'Copy to next', 'Copy the ' + nn + ' of ' + from + ' into the next match') + bt('copyN', 'Same for', 'Copy the ' + nn + ' of ' + from + ' forward for N matches') + `<input type="number" class="st-in st-num st-nn" min="1" max="999" id="stN" value="${N()}" aria-label="How many matches the tools change" title="How many matches the tools change">`
@@ -309,7 +309,7 @@
       if (pl === 'drive') { const r = QL.find(x => x.n === T.focus), b = r ? busyFor(id, r, idxOf(r.n)) : null; if (b) { cls += ' busy'; sub = 'drive team \u00b7 busy'; ttl = b.text + ' (checked for Qual ' + r.n + ')'; } else { sub = 'drive team'; ttl = 'Drive team member. Free to scout when they have no match role.'; } }
       else if (pl === 'pit') sub = 'pit crew'; else if (pl === 'ps') sub = 'pit scout'; else if (away) sub = 'away';
     }
-    return `<span class="st-chip ${cls} ${T.brush === id ? 'sel' : ''} ${away ? 'away' : ''}" data-pid="${id}" data-src="${o.src || 'pool'}" ${ttl ? `title="${bx(ttl)}"` : ''} ${o.q ? `data-q="${o.q}" data-k="${o.k}"` : ''} ${o.tap === false ? '' : `data-s="sel"`} ${o.tap === false ? '' : `role="button" tabindex="0" aria-pressed="${T.brush === id}"`}>${dot(id)}<b>${bx(nm(id))}</b>${sub ? '<small>' + bx(sub) + '</small>' : ''}${cu(id) && !o.src ? '<em>\u00d7' + cu(id) + '</em>' : ''}${o.pool ? `<u class="st-sch" data-who="${id}" role="button" aria-label="Open ${bx(p.n)}'s schedule" title="Open schedule">\u25A4</u>` : ''}</span>`;
+    return `<span class="st-chip ${cls} ${T.brush === id ? 'sel' : ''} ${away ? 'away' : ''}" data-pid="${bx(id)}" data-src="${o.src || 'pool'}" ${ttl ? `title="${bx(ttl)}"` : ''} ${o.q ? `data-q="${bx(o.q)}" data-k="${bx(o.k)}"` : ''} ${o.tap === false ? '' : `data-s="sel"`} ${o.tap === false ? '' : `role="button" tabindex="0" aria-pressed="${T.brush === id}"`}>${dot(id)}<b>${bx(nm(id))}</b>${sub ? '<small>' + bx(sub) + '</small>' : ''}${cu(id) && !o.src ? '<em>\u00d7' + cu(id) + '</em>' : ''}${o.pool ? `<u class="st-sch" data-who="${bx(id)}" role="button" aria-label="Open ${bx(p.n)}'s schedule" title="Open schedule">\u25A4</u>` : ''}</span>`;
   };
   function poolIds(pit) {
     const q = lc(T.pq), f = T.pf;
@@ -324,16 +324,16 @@
   };
   const poolCard = pit => `<div class="st-card st-poolc" data-drop="pool"><h3>${pit ? 'Pick people for the pit' : 'People to place'} <small>${poolIds(pit).length}</small></h3>
     <input type="search" class="st-in" id="stPoolQ" placeholder="Search people" value="${bx(T.pq)}" autocomplete="off" data-lpignore="true" aria-label="Search people">
-    <div class="st-fl st-pf" role="group" aria-label="Show">${POOLF.filter(x => !pit || x[0] !== 'drive').map(([v, n]) => `<button type="button" class="st-b ${T.pf === v ? 'on' : ''}" data-s="pf" data-v="${v}" aria-pressed="${T.pf === v}">${n}</button>`).join('')}</div>
-    <p class="st-help">${pit ? (T.brush ? 'Placing <b>' + bx(nm(T.brush)) + '</b>. Tap cells in the grid. Tap the name again to stop.' : 'Tap a name, then tap cells in the grid. Or drag a name onto a cell, or tap a cell and pick someone.') : T.brush ? 'Placing <b>' + bx(nm(T.brush)) + '</b>. Tap slots in the grid. Tap the name again, or Done, to stop.' : 'Drag a name onto the grid, down a column to fill many matches. Or tap a name, then tap slots. A \u00d7 number is how many matches they already have.'}</p>
+    <div class="st-fl st-pf" role="group" aria-label="Show">${POOLF.filter(x => !pit || x[0] !== 'drive').map(([v, n]) => `<button type="button" class="st-b ${T.pf === v ? 'on' : ''}" data-s="pf" data-v="${bx(v)}" aria-pressed="${T.pf === v}">${n}</button>`).join('')}</div>
+    <p class="st-help${T.brush ? '' : ' helptx'}">${pit ? (T.brush ? 'Placing <b>' + bx(nm(T.brush)) + '</b>. Tap cells in the grid. Tap the name again to stop.' : 'Tap a name, then tap cells in the grid. Or drag a name onto a cell, or tap a cell and pick someone.') : T.brush ? 'Placing <b>' + bx(nm(T.brush)) + '</b>. Tap slots in the grid. Tap the name again, or Done, to stop.' : 'Drag a name onto the grid, down a column to fill many matches. Or tap a name, then tap slots. A \u00d7 number is how many matches they already have.'}</p>
     <div class="st-chips" id="stPool">${poolHTML(pit)}</div></div>`;
-  const msgBtn = (w, label) => canNet() && !isRO() ? `<button type="button" class="st-b" data-s="msg" data-w="${w}">${label || 'Message'}</button>` : '';
+  const msgBtn = (w, label) => canNet() && !isRO() ? `<button type="button" class="st-b" data-s="msg" data-w="${bx(w)}">${label || 'Message'}</button>` : '';
   function noPeopleHTML() {
     const d = dd(), have = new Set(Object.keys(S.p).map(id => lc(S.p[id].n))), roster = d ? [...new Set([...d.ROLES.flatMap(([r]) => d.D.roster[r] || []), ...(d.D.pool || [])])].filter(x => x && !have.has(lc(x))) : [];
     if (isRO()) return '<div class="st-card"><p class="st-help">No people have been added yet.</p></div>';
-    return `<div class="st-card st-bigadd" id="stAddCard"><h3>Add your people</h3><p class="st-help">Everyone helping at this event: drive team, pit crew, scouts, parents. Paste a list with one name per line. You can set tags and logins afterwards.</p>
+    return `<div class="st-card st-bigadd" id="stAddCard"><h3>Add your people</h3><p class="st-help helptx">Everyone helping at this event: drive team, pit crew, scouts, parents. Paste a list with one name per line. You can set tags and logins afterwards.</p>
       <textarea id="stAdd" class="st-in st-ta" rows="6" placeholder="Sam Rivera&#10;Alex Chen&#10;Jordan Lee" autocomplete="off" aria-label="Names, one per line"></textarea>
-      <div class="st-row2"><button type="button" class="st-b pri" data-s="addnames">Add these people</button>${roster.length ? `<button type="button" class="st-b" data-s="import">Use the ${roster.length} name${roster.length === 1 ? '' : 's'} from the Drive roster</button>` : ''}<span class="st-help">Ctrl+Enter also adds.</span></div></div>`;
+      <div class="st-row2"><button type="button" class="st-b pri" data-s="addnames">Add these people</button>${roster.length ? `<button type="button" class="st-b" data-s="import">Use the ${roster.length} name${roster.length === 1 ? '' : 's'} from the Drive roster</button>` : ''}<span class="st-help helptx">Ctrl+Enter also adds.</span></div></div>`;
   }
 
   // Pit board: one row per qualification match (all of them, grouped by day). Columns = Pit crew, Pit scouting, Safety, your own areas
@@ -393,13 +393,13 @@
   function pitHTML() {
     if (!Object.keys(S.p).length) return `<div class="st-wrap">${noPeopleHTML()}</div>`;
     const ro = isRO(), areas = areaList(), tpl = `--pcn:${areas.length};grid-template-columns:8.6em repeat(${areas.length},minmax(8em,1fr))`;
-    const bt = (a, l, t, c, x) => `<button type="button" class="st-b ${c || ''}" data-s="${a}" title="${bx(t)}" ${x || ''}>${l}</button>`, g = (x, lb) => `<span class="st-g" role="group" aria-label="${lb}">${x}</span>`;
+    const bt = (a, l, t, c, x) => `<button type="button" class="st-b ${c || ''}" data-s="${bx(a)}" title="${bx(t)}" ${x || ''}>${l}</button>`, g = (x, lb) => `<span class="st-g" role="group" aria-label="${lb}">${x}</span>`;
     if (!QL.length) return `<div class="st-wrap st-two${ro ? ' st-ro' : ''}">${ro ? '' : poolCard(true)}<div class="st-main"><div class="st-card"><h3>No schedule yet</h3><p class="st-help">The qualification schedule has not been posted, so there are no matches to staff. This board fills in once it is.</p></div></div></div>`;
     if (T.pfo == null || !QL.some(r => r.n === T.pfo)) T.pfo = QL[Math.min(ctx.ni, QL.length - 1)].n;
     if (T.pcol && !areas.some(x => x[0] === T.pcol)) T.pcol = '';
     const fr = QL.find(x => x.n === T.pfo), from = fr ? 'Qual ' + fr.n : 'the selected match';
     const tb = `<div class="st-tb" role="toolbar" aria-label="Pit tools">
-      ${ro ? '' : g(`<span class="st-gt">Tools change</span>` + bt('pcol', 'All', 'The tools below change every column', !T.pcol ? 'on' : '', 'data-v="" aria-pressed="' + !T.pcol + '"') + areas.map(([a, an]) => bt('pcol', bx(an), 'The tools below change only ' + an, T.pcol === a ? 'on' : '', `data-v="${a}" aria-pressed="${T.pcol === a}"`)).join(''), 'Which columns the tools change')}
+      ${ro ? '' : g(`<span class="st-gt">Tools change</span>` + bt('pcol', 'All', 'The tools below change every column', !T.pcol ? 'on' : '', 'data-v="" aria-pressed="' + !T.pcol + '"') + areas.map(([a, an]) => bt('pcol', bx(an), 'The tools below change only ' + an, T.pcol === a ? 'on' : '', `data-v="${bx(a)}" aria-pressed="${T.pcol === a}"`)).join(''), 'Which columns the tools change')}
       ${ro ? '' : g(bt('pcopy1', 'Copy to next', 'Copy ' + from + ' into the next match') + bt('pcopyN', 'Same for', 'Copy ' + from + ' forward for N matches') + `<input type="number" class="st-in st-num st-nn" min="1" max="999" id="stN" value="${N()}" aria-label="How many matches the tools change" title="How many matches the tools change">` + bt('pclrN', 'Clear N', 'Empty ' + from + ' and the next N-1 matches'), 'Fill tools')}
       ${ro ? '' : g(bt('pfillsf', 'Fill safety \u25B8', 'Preview, then fill empty Safety matches from ' + from + ' using the scout pool', 'pri'), 'Safety auto-fill')}
       ${ro ? '' : g(`<button type="button" class="st-b" data-s="undo" ${undoS.length ? '' : 'disabled'} title="Ctrl+Z">Undo</button><button type="button" class="st-b" data-s="redo" ${redoS.length ? '' : 'disabled'} title="Ctrl+Y">Redo</button>`, 'History')}
@@ -417,15 +417,15 @@
         rows += `<div class="pm-day"><b>${bx(SD.dayK(dk))}</b><span>${same.length} match${same.length === 1 ? '' : 'es'}, ${bx(SD.time(same[0].t))} to ${bx(SD.time(l.t))}</span></div>`;
         prev = dk;
       }
-      rows += `<div class="pm-r ${r.done ? 'dn' : ''} ${i === ctx.ni ? 'nx' : ''} ${r.n === T.pfo ? 'foc' : ''} ${r.our ? 'our' : ''}" style="${tpl}"><button type="button" class="pm-m" data-s="pfocus" data-q="${r.n}" title="Start the tools from Qual ${r.n}"><b>Qual ${r.n}</b><small>${bx(r.t ? SD.time(r.t) : 'time not posted')}</small>${i === ctx.ni ? '<em>NEXT</em>' : r.our ? '<em class="o">OURS</em>' : ''}</button>`
+      rows += `<div class="pm-r ${r.done ? 'dn' : ''} ${i === ctx.ni ? 'nx' : ''} ${r.n === T.pfo ? 'foc' : ''} ${r.our ? 'our' : ''}" style="${tpl}"><button type="button" class="pm-m" data-s="pfocus" data-q="${bx(r.n)}" title="Start the tools from Qual ${r.n}"><b>Qual ${r.n}</b><small>${bx(r.t ? SD.time(r.t) : 'time not posted')}</small>${i === ctx.ni ? '<em>NEXT</em>' : r.our ? '<em class="o">OURS</em>' : ''}</button>`
         + areas.map(([a, an], ci) => { const L = cellOf(r.n, a);
           if (a === 'sf' && L.length) { const id = L[0].p, run = sfRun[i], up = i > run.s, dn = i < run.e, n = run.e - run.s + 1, qa = QL[run.s].n, qb = QL[run.e].n;
-            return `<div class="pm-c pm-sfb a${ci % 4} ${up ? 'sf-u' : ''} ${dn ? 'sf-d' : ''}" data-s="pcell" data-q="${r.n}" data-a="sf" data-pid="${id}" data-src="sfb" data-r0="${qa}" data-n="${n}" role="button" tabindex="0" aria-label="Safety for Qual ${r.n}: ${bx(nm(id))}${n > 1 ? ', box Qual ' + qa + ' to ' + qb : ''}">${up ? '' : `<span class="sf-h">${SHIELD}<b>${bx(nm(id))}</b><small>${n > 1 ? 'Qual ' + qa + '-' + qb : 'Qual ' + qa}</small>${ro ? '' : `<u data-s="sfdel" data-q="${qa}" data-n="${n}" role="button" aria-label="Remove ${bx(nm(id))} from Safety, Qual ${qa}${n > 1 ? ' to ' + qb : ''}" title="Remove this whole box">\u00d7</u>`}</span>`}${ro || dn ? '' : '<u class="pm-rs" title="Drag to extend or shorten"></u>'}</div>`; }
-          return `<div class="pm-c ${a === 'sf' ? 'pm-sf ' : ''}a${ci % 4} ${L.length ? '' : 'em'}" data-s="pcell" data-q="${r.n}" data-a="${a}" role="button" tabindex="0" aria-label="${bx(an)} for Qual ${r.n}${L.length ? ': ' + bx(L.map(x => nm(x.p)).join(', ')) : ', empty'}">${L.map(x => `<span class="pm-p"><b>${bx(nm(x.p))}</b>${ro ? '' : `<u data-s="pcx" data-sid="${x.id}" role="button" aria-label="Remove ${bx(nm(x.p))}" title="Remove">\u00d7</u>`}</span>`).join('') || (ro ? '' : '<i>+</i>')}</div>`; }).join('') + '</div>';
+            return `<div class="pm-c pm-sfb a${ci % 4} ${up ? 'sf-u' : ''} ${dn ? 'sf-d' : ''}" data-s="pcell" data-q="${bx(r.n)}" data-a="sf" data-pid="${bx(id)}" data-src="sfb" data-r0="${bx(qa)}" data-n="${bx(n)}" role="button" tabindex="0" aria-label="Safety for Qual ${r.n}: ${bx(nm(id))}${n > 1 ? ', box Qual ' + qa + ' to ' + qb : ''}">${up ? '' : `<span class="sf-h">${SHIELD}<b>${bx(nm(id))}</b><small>${n > 1 ? 'Qual ' + qa + '-' + qb : 'Qual ' + qa}</small>${ro ? '' : `<u data-s="sfdel" data-q="${bx(qa)}" data-n="${bx(n)}" role="button" aria-label="Remove ${bx(nm(id))} from Safety, Qual ${qa}${n > 1 ? ' to ' + qb : ''}" title="Remove this whole box">\u00d7</u>`}</span>`}${ro || dn ? '' : '<u class="pm-rs" title="Drag to extend or shorten"></u>'}</div>`; }
+          return `<div class="pm-c ${a === 'sf' ? 'pm-sf ' : ''}a${ci % 4} ${L.length ? '' : 'em'}" data-s="pcell" data-q="${bx(r.n)}" data-a="${bx(a)}" role="button" tabindex="0" aria-label="${bx(an)} for Qual ${r.n}${L.length ? ': ' + bx(L.map(x => nm(x.p)).join(', ')) : ', empty'}">${L.map(x => `<span class="pm-p"><b>${bx(nm(x.p))}</b>${ro ? '' : `<u data-s="pcx" data-sid="${bx(x.id)}" role="button" aria-label="Remove ${bx(nm(x.p))}" title="Remove">\u00d7</u>`}</span>`).join('') || (ro ? '' : '<i>+</i>')}</div>`; }).join('') + '</div>';
     });
     if (prev) rows += `<div class="pm-end"><b>End of ${bx(SD.dayK(prev))}</b><span>That is the last qualification match, Qual ${last.n}</span></div>`;
     return `<div class="st-wrap st-two${ro ? ' st-ro' : ''}">${ro ? '' : poolCard(true)}<div class="st-main">${tb}${ro ? '' : `<p class="st-coach" role="status">${bx(coach)}</p>`}
-      <div class="pm ${T.brush && S.p[T.brush] && !ro ? 'pm-brush' : ''}" id="stBoard"><div class="pm-hd" style="${tpl}"><span>Match</span>${areas.map(([a, an], ci) => `<span class="a${ci % 4}${a === 'sf' ? ' sfh' : ''}">${a === 'sf' ? SHIELD : ''}${bx(an)}${a !== 'pit' && a !== 'ps' && a !== 'sf' && !ro ? `<button type="button" class="st-x pt-ax" data-s="areadel" data-a="${a}" aria-label="Remove area ${bx(an)}" title="Remove this area">\u00d7</button>` : ''}</span>`).join('')}</div>${rows}</div></div></div>`;
+      <div class="pm ${T.brush && S.p[T.brush] && !ro ? 'pm-brush' : ''}" id="stBoard"><div class="pm-hd" style="${tpl}"><span>Match</span>${areas.map(([a, an], ci) => `<span class="a${ci % 4}${a === 'sf' ? ' sfh' : ''}">${a === 'sf' ? SHIELD : ''}${bx(an)}${a !== 'pit' && a !== 'ps' && a !== 'sf' && !ro ? `<button type="button" class="st-x pt-ax" data-s="areadel" data-a="${bx(a)}" aria-label="Remove area ${bx(an)}" title="Remove this area">\u00d7</button>` : ''}</span>`).join('')}</div>${rows}</div></div></div>`;
   }
   // Scouting: my assignment, pit scouting, tools, board
   function qlist(ids) { const a = ids.slice(0, 4).join(', ') + (ids.length > 4 ? ' +' + (ids.length - 4) + ' more' : ''); return 'Qual ' + a; }
@@ -433,19 +433,19 @@
     const id = myId(), ro = isRO();
     if (!id) {
       if (!Object.keys(S.p).length || localStorage.getItem(MEK) === 'none') return '';
-      return `<div class="st-card st-me"><h3>Which one are you?</h3><p class="st-help">Pick your name once and this device shows your next matches first.</p><div class="st-chips">${sorted(Object.keys(S.p)).map(i => `<button type="button" class="st-chip" data-s="iam" data-pid="${i}"><b>${bx(nm(i))}</b></button>`).join('')}<button type="button" class="st-chip st-nobody" data-s="iam" data-pid="none"><b>I'm not on the list</b></button></div></div>`;
+      return `<div class="st-card st-me"><h3>Which one are you?</h3><p class="st-help helptx">Pick your name once and this device shows your next matches first.</p><div class="st-chips">${sorted(Object.keys(S.p)).map(i => `<button type="button" class="st-chip" data-s="iam" data-pid="${bx(i)}"><b>${bx(nm(i))}</b></button>`).join('')}<button type="button" class="st-chip st-nobody" data-s="iam" data-pid="none"><b>I'm not on the list</b></button></div></div>`;
     }
     const rows = []; for (let i = ctx.ni; i < QL.length && rows.length < 3; i++) { const a = S.st[QL[i].n] || {}, k = SLS.find(x => a[x] === id) || ((S.sf[QL[i].n] || {}).sf === id ? 'sf' : null); if (k) rows.push({ r:QL[i], k, i }); }
     const nk = nowKM(), lk = SD.linK(nk.d, nk.m), mysh = shiftsOf(id).filter(x => SD.linK(x.d, x.e) > lk).sort((a, b) => SD.linK(a.d, a.s) - SD.linK(b.d, b.s))[0], shw = x => (SD.multi() ? SD.shortK(x.d).split(',')[0] + ' ' : '') + (x.q != null ? 'Qual ' + x.q + ' ' + SD.hm(x.s) : shTxt(x));
     const here = mysh ? `<div class="st-mebar">${SD.linK(mysh.d, mysh.s) <= lk ? 'You\'re on <b>' + bx(areaName(mysh.a)) + '</b> now' : 'Your next shift: <b>' + bx(areaName(mysh.a)) + '</b>'} \u00b7 ${bx(shw(mysh))}${mysh.r ? ' \u00b7 ' + bx(mysh.r) : ''}.</div>` : ctx.DS.has(lc(full(id))) ? `<div class="st-mebar">You're on the <b>drive team</b>${ctx.upl[id] ? ' and also scouting ' + bx(qlist(ctx.upl[id])) : ''}.</div>` : '';
     const nowS = schedNow();
     return `<div class="st-card st-me"><h3>${bx(nm(id))}: your next matches ${ro ? '' : '<button type="button" class="st-lnk" data-s="iam" data-pid="reset">not you?</button>'}</h3>${here}
-      ${rows.length ? `<div class="st-mine">${rows.map(({ r, k }) => { const mins = r.t ? Math.round((r.t - nowS) / 60) : null; return `<div class="st-mi ${k[0]}"><span class="q">Qual ${r.n}<small>${r.t ? SD.t(r.t) + (mins != null && mins >= 0 ? ' \u00b7 in ' + mins + ' min' : '') : ''}</small></span><span class="s">${SN[k]}</span><span class="t">${teamAt(r, k) ? 'Team ' + teamAt(r, k) : ''}</span></div>`; }).join('')}</div>` : '<p class="st-help">No stands or safety matches assigned to you yet.</p>'}</div>`;
+      ${rows.length ? `<div class="st-mine">${rows.map(({ r, k }) => { const mins = r.t ? Math.round((r.t - nowS) / 60) : null; return `<div class="st-mi ${k[0]}"><span class="q">Qual ${r.n}<small>${r.t ? SD.t(r.t) + (mins != null && mins >= 0 ? ' \u00b7 in ' + mins + ' min' : '') : ''}</small></span><span class="s">${SN[k]}</span><span class="t">${teamAt(r, k) ? 'Team ' + bx(teamAt(r, k)) : ''}</span></div>`; }).join('')}</div>` : '<p class="st-help">No stands or safety matches assigned to you yet.</p>'}</div>`;
   }
   const nsp = () => '<span class="stn">' + N() + '</span>';
-  const msgBtnTool = (w, label) => canNet() && !isRO() ? `<button type="button" class="st-tl" data-s="msg" data-w="${w}"><b>${bx(label)}</b></button>` : '';
+  const msgBtnTool = (w, label) => canNet() && !isRO() ? `<button type="button" class="st-tl" data-s="msg" data-w="${bx(w)}"><b>${bx(label)}</b></button>` : '';
   function optsPop() {
-    const ro = isRO(), on = +S.cfg.on || 3, rest = S.cfg.rest == null ? 1 : +S.cfg.rest, num = (f, v, mx, lbl) => `<input type="number" class="st-in st-num" min="${f === 'on' ? 1 : 0}" max="${mx}" data-s="cfg" data-f="${f}" value="${v}" aria-label="${lbl}">`;
+    const ro = isRO(), on = +S.cfg.on || 3, rest = S.cfg.rest == null ? 1 : +S.cfg.rest, num = (f, v, mx, lbl) => `<input type="number" class="st-in st-num" min="${f === 'on' ? 1 : 0}" max="${mx}" data-s="cfg" data-f="${bx(f)}" value="${v}" aria-label="${lbl}">`;
     return `<h4>Display <small>this device only</small></h4>
       <label class="st-chk"><input type="checkbox" data-s="disp" data-f="tn" ${disp.tn ? 'checked' : ''}> Hide team numbers</label>
       <label class="st-chk"><input type="checkbox" data-s="disp" data-f="pl" ${disp.pl ? 'checked' : ''}> Hide position label (R1, B2...)</label>
@@ -460,31 +460,31 @@
   }
   const keyPop = () => `<h4>How to read the board</h4><div class="st-key"><ul><li><i class="k-r"></i>Red alliance slot</li><li><i class="k-b"></i>Blue alliance slot</li><li><i class="k-o"></i>Outlined row: our match</li><li><i class="k-p"></i>Faded row: already played</li>
     <li><i class="k-d"></i>Striped bar on a Qual: drive team is busy then, so they cannot be placed</li><li><i class="k-e"></i>Dashed amber slot: empty and the match starts soon</li><li><i class="k-w"></i>Solid amber slot: needs a look (hover for why)</li></ul></div>
-    <p class="st-help">Drag a name from the list, or the grip on a filled slot, down a column to fill many matches. Tap a filled slot to clear it.</p>`;
+    <p class="st-help helptx">Drag a name from the list, or the grip on a filled slot, down a column to fill many matches. Tap a filled slot to clear it.</p>`;
   function warnPop() {
     const w = allWarns();
-    return `<h4>${w.length} to check</h4>` + (w.length ? `<div class="st-tlg">${w.slice(0, 40).map(x => `<button type="button" class="st-tl" data-s="gotoq" data-q="${x.q}"><b>Qual ${x.q}</b><small>${bx(x.s)}</small></button>`).join('')}</div>${w.length > 40 ? '<p class="st-help">And ' + (w.length - 40) + ' more.</p>' : ''}` : '<p class="st-help">Nothing needs attention.</p>');
+    return `<h4>${w.length} to check</h4>` + (w.length ? `<div class="st-tlg">${w.slice(0, 40).map(x => `<button type="button" class="st-tl" data-s="gotoq" data-q="${bx(x.q)}"><b>Qual ${x.q}</b><small>${bx(x.s)}</small></button>`).join('')}</div>${w.length > 40 ? '<p class="st-help">And ' + (w.length - 40) + ' more.</p>' : ''}` : '<p class="st-help">Nothing needs attention.</p>');
   }
   function whoPop() {
     const r = QL[ctx.ni], a = r ? S.st[r.n] || {} : {}, sf0 = r ? (S.sf[r.n] || {}).sf : '', net = canNet() && !isRO();
-    const grp = (title, items, w) => `<section class="st-wg"><div class="st-wh"><h4>${title}</h4>${net && w && msgIds(w).length ? `<button type="button" class="st-b" data-s="msg" data-w="${w}">Message</button>` : ''}</div>${items.length ? `<ul>${items.map(x => `<li>${x}</li>`).join('')}</ul>` : '<p class="st-none">Nobody</p>'}</section>`;
-    const nb = id => `<button type="button" class="st-nm" data-who="${id}">${bx(nm(id))}</button>`, lst = f => activeSh(f).sort((x, y) => nm(x.p).localeCompare(nm(y.p))).map(x => nb(x.p) + ` <small>${bx(shTxt(x))}${x.r ? ' \u00b7 ' + bx(x.r) : ''}</small>`);
+    const grp = (title, items, w) => `<section class="st-wg"><div class="st-wh"><h4>${bx(title)}</h4>${net && w && msgIds(w).length ? `<button type="button" class="st-b" data-s="msg" data-w="${bx(w)}">Message</button>` : ''}</div>${items.length ? `<ul>${items.map(x => `<li>${x}</li>`).join('')}</ul>` : '<p class="st-none">Nobody</p>'}</section>`;
+    const nb = id => `<button type="button" class="st-nm" data-who="${bx(id)}">${bx(nm(id))}</button>`, lst = f => activeSh(f).sort((x, y) => nm(x.p).localeCompare(nm(y.p))).map(x => nb(x.p) + ` <small>${bx(shTxt(x))}${x.r ? ' \u00b7 ' + bx(x.r) : ''}</small>`);
     return `<div class="st-dh"><h3>Who's where</h3><button type="button" class="st-x" data-s="popx" aria-label="Close">\u00d7</button></div>
       ${grp('Drive team, next match', driveNow().map(n => `<button type="button" class="st-nm" data-who="n:${bx(n)}">${bx(window.shortName(n))}</button>`), 'drive')}${areaList().map(([ar, an]) => grp(an + ' now', lst(ar), 'f:' + ar)).join('')}${grp(r ? 'Stands, Qual ' + r.n + (r.t ? ' (' + SD.t(r.t) + ')' : '') : 'Stands scouts', r ? SLS.filter(k => a[k] && S.p[a[k]]).map(k => `<span class="st-pos ${k[0]}">${SN[k]}</span> ${nb(a[k])}`) : [], r ? 'q:' + r.n : '')}${grp(r ? 'Safety, Qual ' + r.n : 'Safety', r && sf0 && S.p[sf0] ? [nb(sf0)] : [], r ? 's:' + r.n : '')}
       ${net ? '<button type="button" class="st-b pri" data-s="msg" data-w="now">Message everyone listed here</button>' : ''}`;
   }
   function pmPop() {
-    const id = pop.pid, p = S.p[id]; if (!p) return ''; const net = canNet(), sg = suggest(id), tl = (a, label, hint, cls, extra) => `<button type="button" class="st-tl ${cls || ''}" data-s="${a}" data-pid="${id}" ${extra || ''}><b>${label}</b>${hint ? `<small>${bx(hint)}</small>` : ''}</button>`;
-    return `<h4>${bx(nm(id))}</h4><label class="st-nl">Name <input class="st-in st-name" data-s="name" data-pid="${id}" value="${bx(p.n)}" maxlength="40" autocomplete="off"></label>
-      <div class="st-tlg">${tl('tags', 'Tags', (p.t || []).join(', ') || 'none yet')}${net ? (p.l ? tl('unlink', 'Unlink login', memName(p.l)) : '') : ''}${ctx.DS.has(lc(p.n)) || (p.t || []).includes('Drive') || (window.driveHas && window.driveHas(p.n)) ? tl('undrive', 'Remove from drive team', 'Clears their drive roles and roster spot') : ''}${tl('away', p.s === 'away' ? 'Mark as here' : 'Mark as away', 'Away people are skipped by auto-fill')}${net ? tl('msg', 'Message', '', '', `data-w="p:${id}"`) : ''}${tl('del', 'Remove from the event', '', 'dng')}</div>`;
+    const id = pop.pid, p = S.p[id]; if (!p) return ''; const net = canNet(), sg = suggest(id), tl = (a, label, hint, cls, extra) => `<button type="button" class="st-tl ${cls || ''}" data-s="${bx(a)}" data-pid="${bx(id)}" ${extra || ''}><b>${label}</b>${hint ? `<small>${bx(hint)}</small>` : ''}</button>`;
+    return `<h4>${bx(nm(id))}</h4><label class="st-nl">Name <input class="st-in st-name" data-s="name" data-pid="${bx(id)}" value="${bx(p.n)}" maxlength="40" autocomplete="off"></label>
+      <div class="st-tlg">${tl('tags', 'Tags', (p.t || []).join(', ') || 'none yet')}${net ? (p.l ? tl('unlink', 'Unlink login', memName(p.l)) : '') : ''}${ctx.DS.has(lc(p.n)) || (p.t || []).includes('Drive') || (window.driveHas && window.driveHas(p.n)) ? tl('undrive', 'Remove from drive team', 'Clears their drive roles and roster spot') : ''}${tl('away', p.s === 'away' ? 'Mark as here' : 'Mark as away', 'Away people are skipped by auto-fill')}${net ? tl('msg', 'Message', '', '', `data-w="p:${bx(id)}"`) : ''}${tl('del', 'Remove from the event', '', 'dng')}</div>`;
   }
   const kl = k => k === 'sf' ? '' : SN[k].replace('Red ', 'R').replace('Blue ', 'B');
   function rowHTML(r, i, ub2, pos) {
     const a = S[SK][r.n] || {}, w = warnsFor(r, i), bad = {}, tip = {}; w.forEach(x => x.k.forEach(k => { bad[k] = x.t; tip[k] = x.s; }));
     const bk = r.done ? null : blocks()[i], bb = T.brush && busyFor(T.brush, r, i), nx = i === ctx.ni;
     const cell = k => { const id = a[k], p = id && S.p[id]; if (ub2 && p) return '<span class="st-ph" aria-hidden="true"></span>'; const tm = teamAt(r, k), lab = [disp.pl ? '' : kl(k), disp.tn || !tm ? '' : tm].filter(Boolean).join(' \u00b7 ');
-      return `<button type="button" class="st-slot ${k[0]} ${p ? 'fill' : ''} ${bad[k] ? 'warn w-' + bad[k] : ''} ${bb && !(p && id === T.brush) ? 'blk' : ''}" data-drop="slot" data-s="slot" data-q="${r.n}" data-k="${k}" ${p ? `data-pid="${id}" data-src="slot"` : ''} ${bad[k] ? `title="${bx(tip[k])}"` : ''} aria-label="Qual ${r.n} ${SN[k]}${tm ? ' team ' + tm : ''}: ${p ? bx(p.n) : 'empty, tap to choose someone'}">${lab ? `<i>${lab}</i>` : ''}<b class="${p && p.n.length > 20 ? 'xl' : p && p.n.length > 13 ? 'lg' : ''}">${p ? dot(id) + bx(nm(id)) : '+'}</b>${p ? `<u class="st-hnd" data-pid="${id}" data-src="slot" data-q="${r.n}" data-k="${k}" title="Drag to fill more matches"></u>` : ''}</button>`; };
-    return `<div class="st-r ${r.our ? 'our' : ''} ${r.done ? 'played' : ''} ${nx ? 'next' : ''} ${r.n === T.focus ? 'foc' : ''}" data-rq="${r.n}" ${pos ? `data-pos="${pos}"` : ''}><button type="button" class="st-qn ${bk ? 'dbz' : ''}" data-s="focus" data-q="${r.n}" title="${bk ? bx('Drive team is busy around our Qual ' + bk.o + ' (Qual ' + bk.from + (bk.to !== bk.from ? '-' + bk.to : '') + '). Tap to start the tools here.') : 'Start the tools from this match'}"><b>Qual ${r.n}${r.our ? '<em>OUR</em>' : ''}</b><small>${[r.t ? SD.t(r.t) : '', nx ? 'NEXT' : ''].filter(Boolean).join(' \u00b7 ') || '&nbsp;'}</small></button>${SL.map(cell).join('')}</div>`;
+      return `<button type="button" class="st-slot ${k[0]} ${p ? 'fill' : ''} ${bad[k] ? 'warn w-' + bad[k] : ''} ${bb && !(p && id === T.brush) ? 'blk' : ''}" data-drop="slot" data-s="slot" data-q="${bx(r.n)}" data-k="${bx(k)}" ${p ? `data-pid="${bx(id)}" data-src="slot"` : ''} ${bad[k] ? `title="${bx(tip[k])}"` : ''} aria-label="Qual ${r.n} ${SN[k]}${tm ? ' team ' + tm : ''}: ${p ? bx(p.n) : 'empty, tap to choose someone'}">${lab ? `<i>${lab}</i>` : ''}<b class="${p && p.n.length > 20 ? 'xl' : p && p.n.length > 13 ? 'lg' : ''}">${p ? dot(id) + bx(nm(id)) : '+'}</b>${p ? `<u class="st-hnd" data-pid="${bx(id)}" data-src="slot" data-q="${bx(r.n)}" data-k="${bx(k)}" title="Drag to fill more matches"></u>` : ''}</button>`; };
+    return `<div class="st-r ${r.our ? 'our' : ''} ${r.done ? 'played' : ''} ${nx ? 'next' : ''} ${r.n === T.focus ? 'foc' : ''}" data-rq="${bx(r.n)}" ${pos ? `data-pos="${bx(pos)}"` : ''}><button type="button" class="st-qn ${bk ? 'dbz' : ''}" data-s="focus" data-q="${bx(r.n)}" title="${bk ? bx('Drive team is busy around our Qual ' + bk.o + ' (Qual ' + bk.from + (bk.to !== bk.from ? '-' + bk.to : '') + '). Tap to start the tools here.') : 'Start the tools from this match'}"><b>Qual ${r.n}${r.our ? '<em>OUR</em>' : ''}</b><small>${[r.t ? SD.t(r.t) : '', nx ? 'NEXT' : ''].filter(Boolean).join(' \u00b7 ') || '&nbsp;'}</small></button>${SL.map(cell).join('')}</div>`;
   }
   function blkHTML(first, last) {
     const W = {}, out = []; for (let i = first; i < last; i++) W[i] = warnsFor(QL[i], i);
@@ -495,7 +495,7 @@
       const teams = []; if (!disp.tn) for (let x = i; x <= j; x++) { const t = teamAt(QL[x], k); if (t) teams.push(t); }
       const lab = [disp.pl ? '' : kl(k), teams.join(' \u00b7 ')].filter(Boolean).join(' \u00b7 '), p = S.p[id], n = j - i + 1, qa = r.n, qb = QL[j].n;
       const sel = !!(T.selB && T.selB.pid === id && T.selB.k === k && T.selB.q >= qa && T.selB.q <= qb);
-      out.push(`<div class="st-blk ${k[0]} ${ws.length ? 'warn w-' + ws[0].t : ''} ${sel ? 'sel' : ''} ${r.done ? 'played' : ''} ${n > 1 ? 'tall' : ''}" role="button" tabindex="0" aria-pressed="${sel}" data-s="blk" data-drop="blk" data-pid="${id}" data-src="blk" data-q="${qa}" data-k="${k}" data-n="${n}" style="grid-row:${r.pos} / span ${QL[j].pos - r.pos + 1};grid-column:${ci + 2}" ${ws.length ? `title="${bx(ws.map(w => w.s).join('. '))}"` : ''} aria-label="${bx(p.n)}, ${SN[k]}, Qual ${qa}${n > 1 ? ' to ' + qb : ''}">${lab ? `<i>${bx(lab)}</i>` : ''}<b class="${p.n.length > 20 ? 'xl' : p.n.length > 13 ? 'lg' : ''}" data-who="${id}">${dot(id)}${bx(nm(id))}</b>${driveP(id) ? '<em class="st-dt">Drive</em>' : ''}${isRO() ? '' : '<u class="st-rs" title="Drag to extend or shorten"></u>'}</div>`);
+      out.push(`<div class="st-blk ${k[0]} ${ws.length ? 'warn w-' + ws[0].t : ''} ${sel ? 'sel' : ''} ${r.done ? 'played' : ''} ${n > 1 ? 'tall' : ''}" role="button" tabindex="0" aria-pressed="${sel}" data-s="blk" data-drop="blk" data-pid="${bx(id)}" data-src="blk" data-q="${bx(qa)}" data-k="${bx(k)}" data-n="${bx(n)}" style="grid-row:${r.pos} / span ${QL[j].pos - r.pos + 1};grid-column:${ci + 2}" ${ws.length ? `title="${bx(ws.map(w => w.s).join('. '))}"` : ''} aria-label="${bx(p.n)}, ${SN[k]}, Qual ${qa}${n > 1 ? ' to ' + qb : ''}">${lab ? `<i>${bx(lab)}</i>` : ''}<b class="${p.n.length > 20 ? 'xl' : p.n.length > 13 ? 'lg' : ''}" data-who="${bx(id)}">${dot(id)}${bx(nm(id))}</b>${driveP(id) ? '<em class="st-dt">Drive</em>' : ''}${isRO() ? '' : '<u class="st-rs" title="Drag to extend or shorten"></u>'}</div>`);
       i = j + 1; } });
     return out.join('');
   }
@@ -508,7 +508,7 @@
     return 'Drag a name over slots to fill them. Drag a block\u2019s bottom edge to make it longer.';
   }
   let dk0 = '';
-  const dayRow = (r, i) => { if (!SD.multi() || (i !== undefined && r.dk === dk0)) return ''; dk0 = r.dk; return `<div class="sd-day" data-day="${r.dk}">${bx(r.t ? SD.day(r.t) : 'Time not posted yet')}</div>`; };
+  const dayRow = (r, i) => { if (!SD.multi() || (i !== undefined && r.dk === dk0)) return ''; dk0 = r.dk; return `<div class="sd-day" data-day="${bx(r.dk)}">${bx(r.t ? SD.day(r.t) : 'Time not posted yet')}</div>`; };
   function boardHTML() {
     if (!QL.length) return `<div class="st-card" id="stBoard"><h3>No schedule yet</h3><p class="st-help">The qualification schedule has not been posted, so there are no matches to plan. It fills in by itself once the event posts it. Or type how many qualification matches there will be and rows appear now (team numbers fill in later).</p>${isRO() ? '' : `<div class="st-row2"><label>Qualification matches at this event <input type="number" class="st-in st-num" min="0" max="200" data-s="qn" value="${+S.cfg.q || ''}" placeholder="e.g. 60"></label></div>`}</div>`;
     const first = T.played ? 0 : Math.max(0, ctx.ni - 1), last = Math.min(QL.length, Math.max(ctx.ni, first) + T.limit), ro = isRO();
@@ -517,7 +517,7 @@
     dk0 = '';
     return `<div class="st-board${sfm() ? ' st-sf' : ''}" id="stBoard">${ro ? '' : `<p class="st-coach" role="status">${bx(coach())}</p>`}<div class="st-hd"><span id="sdCur2" data-multi="${SD.multi() ? 1 : 0}">Qual</span>${SL.map(k => `<span class="${k[0]}">${SN[k]}</span>`).join('')}</div>
       ${first > 0 ? `<button type="button" class="st-more" data-s="played">Show ${first} played match${first === 1 ? '' : 'es'} above</button>` : ''}
-      ${phone() ? QL.slice(first, last).map((r, j) => { const h = dayRow(r, first + j); return h + rowHTML(r, first + j); }).join('') : `<div class="st-body">${rowsDesk}<div class="st-bl" style="grid-template-rows:${tpl.join(' ')}" data-first="${first}" data-cnt="${last - first}">${blkHTML(first, last)}</div></div>`}
+      ${phone() ? QL.slice(first, last).map((r, j) => { const h = dayRow(r, first + j); return h + rowHTML(r, first + j); }).join('') : `<div class="st-body">${rowsDesk}<div class="st-bl" style="grid-template-rows:${tpl.join(' ')}" data-first="${bx(first)}" data-cnt="${last - first}">${blkHTML(first, last)}</div></div>`}
       ${last < QL.length ? `<button type="button" class="st-more" data-s="more">Show ${Math.min(30, QL.length - last)} more (${QL.length - last} left)</button>` : ''}</div>`;
   }
   const remOn = () => localStorage.getItem(ROFF) !== '1';
@@ -525,7 +525,7 @@
     const ro = isRO();
     if (!Object.keys(S.p).length) return `<div class="st-wrap">${noPeopleHTML()}</div>`;
     const filled = Object.keys(S[SK]).some(q => Object.keys(S[SK][q]).length);
-    const brush = T.brush && S.p[T.brush] ? `<div class="st-brush" role="status"><span>Placing: <b>${bx(nm(T.brush))}</b> <small>tap slots in the grid</small></span><button type="button" class="st-b pri" data-s="sel" data-pid="${T.brush}">Done</button></div>` : '';
+    const brush = T.brush && S.p[T.brush] ? `<div class="st-brush" role="status"><span>Placing: <b>${bx(nm(T.brush))}</b> <small>tap slots in the grid</small></span><button type="button" class="st-b pri" data-s="sel" data-pid="${bx(T.brush)}">Done</button></div>` : '';
     return `<div class="st-wrap st-scout${ro ? ' st-ro' : ''}">${brush}<div class="st-side">${ro ? '' : poolCard()}</div>
       <div class="st-main">${tbHTML()}${boardHTML()}</div></div>`;
   }
@@ -563,9 +563,9 @@
   const icoLegend = () => `<p class="st-help st-icleg" aria-label="Icon key">${ICO.map(x => `<span class="st-icl">${icoSvg(x)} ${x[1]}</span>`).join('')}</p>`;
   function personRow(id) {
     const p = S.p[id], pl = placeOf(id), ro = isRO(), s = statusOf(id), sg = suggest(id);
-    const lk = p.l ? `<button type="button" class="st-b st-lk on" data-s="link" data-pid="${id}" title="Change the linked login">${dot(id)}${bx(memName(p.l))}</button>` : ro ? '<span class="st-help">Not linked</span>' : sg ? `<button type="button" class="st-b st-lk" data-s="dolink" data-pid="${id}" data-l="${bx(sg.name_id)}" title="Same name as a login">Link ${bx(sg.name)}</button>` : `<button type="button" class="st-b st-lk" data-s="link" data-pid="${id}">Link login</button>`;
-    return `<div class="st-pr ${s.c === 'warn' ? 'free' : ''} ${p.s === 'away' ? 'away' : ''}" data-pid="${id}"><div class="st-pn">${p.l ? '' : dot(id)}<button type="button" class="st-nm" data-who="${id}" title="Open schedule">${bx(nm(id))}</button>${pl === 'drive' ? '<em class="st-dt">Drive</em>' : ''}${icoRow(id)}</div><span class="st-badge ${s.c}">${bx(s.t)}</span>
-      ${ro ? '' : `${lk}<span class="st-pa2"><button type="button" class="st-b st-poolt ${inSP(id) ? 'on' : ''}" data-s="spool" data-pid="${id}" role="switch" aria-checked="${inSP(id)}" aria-label="Scout pool for ${bx(p.n)}" title="${inSP(id) ? 'In the scout pool. Tap to remove.' : 'Not in the scout pool. Tap to add.'}">Pool ${inSP(id) ? '\u2713' : ''}</button><button type="button" class="st-b st-dots" data-s="pop" data-p="pm" data-pid="${id}" aria-label="More for ${bx(p.n)}" aria-haspopup="true" title="Away, tags, message, remove">\u2026</button></span>`}</div>`;
+    const lk = p.l ? `<button type="button" class="st-b st-lk on" data-s="link" data-pid="${bx(id)}" title="Change the linked login">${dot(id)}${bx(memName(p.l))}</button>` : ro ? '<span class="st-help">Not linked</span>' : sg ? `<button type="button" class="st-b st-lk" data-s="dolink" data-pid="${bx(id)}" data-l="${bx(sg.name_id)}" title="Same name as a login">Link ${bx(sg.name)}</button>` : `<button type="button" class="st-b st-lk" data-s="link" data-pid="${bx(id)}">Link login</button>`;
+    return `<div class="st-pr ${s.c === 'warn' ? 'free' : ''} ${p.s === 'away' ? 'away' : ''}" data-pid="${bx(id)}"><div class="st-pn">${p.l ? '' : dot(id)}<button type="button" class="st-nm" data-who="${bx(id)}" title="Open schedule">${bx(nm(id))}</button>${pl === 'drive' ? '<em class="st-dt">Drive</em>' : ''}${icoRow(id)}</div><span class="st-badge ${s.c}">${bx(s.t)}</span>
+      ${ro ? '' : `${lk}<span class="st-pa2"><button type="button" class="st-b st-poolt ${inSP(id) ? 'on' : ''}" data-s="spool" data-pid="${bx(id)}" role="switch" aria-checked="${inSP(id)}" aria-label="Scout pool for ${bx(p.n)}" title="${inSP(id) ? 'In the scout pool. Tap to remove.' : 'Not in the scout pool. Tap to add.'}">Pool ${inSP(id) ? '\u2713' : ''}</button><button type="button" class="st-b st-dots" data-s="pop" data-p="pm" data-pid="${bx(id)}" aria-label="More for ${bx(p.n)}" aria-haspopup="true" title="Away, tags, message, remove">\u2026</button></span>`}</div>`;
   }
   function peopleList() {
     mkCtx(); const ids = sorted(Object.keys(S.p).filter(filterOK));
@@ -580,9 +580,9 @@
     return `<div class="st-wrap st-ppl">
       ${ro ? '' : `<div class="st-card" id="stAddCard"><h3>Add people</h3>
         <textarea id="stAdd" class="st-in st-ta st-bigta" rows="4" placeholder="Type or paste names, one per line" autocomplete="off" aria-label="Names, one per line"></textarea>
-        <div class="st-row2"><button type="button" class="st-b pri st-addbtn" data-s="addnames">Add</button><span class="st-help">Ctrl+Enter also adds.</span>${roster.length ? `<button type="button" class="st-lnk" data-s="import">Add the ${roster.length} name${roster.length === 1 ? '' : 's'} from the Drive roster</button>` : ''}${sug.length && canNet() ? `<button type="button" class="st-lnk" data-s="linkall">Link ${sug.length} to matching logins</button>` : ''}</div></div>`}
+        <div class="st-row2"><button type="button" class="st-b pri st-addbtn" data-s="addnames">Add</button><span class="st-help helptx">Ctrl+Enter also adds.</span>${roster.length ? `<button type="button" class="st-lnk" data-s="import">Add the ${roster.length} name${roster.length === 1 ? '' : 's'} from the Drive roster</button>` : ''}${sug.length && canNet() ? `<button type="button" class="st-lnk" data-s="linkall">Link ${sug.length} to matching logins</button>` : ''}</div></div>`}
       <div class="st-card" id="stPplCard"><div class="st-filters"><input type="search" id="stPQ" class="st-in" placeholder="Search" value="${bx(T.q)}" autocomplete="off" data-lpignore="true">
-        <div class="st-fl">${flts.map(([v, n]) => `<button type="button" class="st-b ${T.flt === v ? 'on' : ''}" data-s="flt" data-v="${v}">${n}</button>`).join('')}<label class="st-sw" title="Show full names everywhere (this device only)"><span>Full names</span><input type="checkbox" role="switch" data-s="disp" data-f="fn" ${disp.fn ? 'checked' : ''}></label></div></div>
+        <div class="st-fl">${flts.map(([v, n]) => `<button type="button" class="st-b ${T.flt === v ? 'on' : ''}" data-s="flt" data-v="${bx(v)}">${n}</button>`).join('')}<label class="st-sw" title="Show full names everywhere (this device only)"><span>Full names</span><input type="checkbox" role="switch" data-s="disp" data-f="fn" ${disp.fn ? 'checked' : ''}></label></div></div>
         <p class="st-help st-leg"><i class="st-dot on"></i> linked, online <i class="st-dot lk"></i> linked, offline. Use Pool to add people to the scout pool and the \u2026 menu to mark away, set tags, message or remove.${ro ? '' : ' <button type="button" class="st-lnk" data-s="poolall">Add everyone to the scout pool</button> <button type="button" class="st-lnk" data-s="poolclr">Clear the pool</button>'} Placement is done in the Drive, Pit (including Safety) and Scouting tabs.</p>${icoLegend()}
         <div id="stPeople">${peopleList()}</div></div></div>`;
   }
@@ -600,8 +600,13 @@
     sig = signature(); fix(v, keep); curDay2();
     if (ui.sec === 'pit' && !T.scrolled) { const el = v.querySelector('.pm-r.nx'); if (el) { T.scrolled = true; setTimeout(() => el.scrollIntoView({ block:'center' }), 0); } }
   };
+  // the Drive / Pit / Scouting / People tabs stay pinned under the top bar, so everything else that sticks sits below them
+  window.schedPin = v => {
+    const tb = v.querySelector('.st-tb'), b = v.querySelector(phone() ? '.st-seg' : '.st-top'), h = b ? b.offsetHeight : 0;
+    v.style.setProperty('--sbh', h + 'px'); v.style.setProperty('--tbh', h + (tb ? tb.offsetHeight : 0) + 'px');
+  };
   function fix(v, keep) {
-    const tb = v.querySelector('.st-tb'); v.style.setProperty('--tbh', (tb ? tb.offsetHeight : 0) + 'px');
+    window.schedPin(v);
     if (keep) v.scrollTop = keep;
   }
   const signature = () => JSON.stringify([ui.sec, SD.multi(), ctx.ni, QL.length, QL.filter(r => r.done).length, Math.floor(Date.now() / 60000), onl.size, mem.length, driveNow().join('|'), phone()]);
@@ -616,7 +621,7 @@
   const host = document.createElement('div'); host.id = 'stHost'; document.body.appendChild(host);
   function openSheet(s) { sheet = s; renderSheet(); }
   function closeSheet() { sheet = null; host.innerHTML = ''; }
-  function personBtn(id, extra, cls) { return `<button type="button" class="st-chip ${cls || ''}" data-h="pick" data-pid="${id}">${dot(id)}<b>${bx(nm(id))}</b>${extra || ''}</button>`; }
+  function personBtn(id, extra, cls) { return `<button type="button" class="st-chip ${cls || ''}" data-h="pick" data-pid="${bx(id)}">${dot(id)}<b>${bx(nm(id))}</b>${extra || ''}</button>`; }
   function sheetList() {
     const q = lc(sheet.q);
     if (sheet.type === 'slot') {
@@ -628,7 +633,7 @@
     }
     if (sheet.type === 'shp') {
       const rr = QL.find(z => z.n === sheet.pend.q), x = rr ? Object.assign({}, sheet.pend, qWin(rr)) : null, ids = sorted(Object.keys(S.p)).filter(id => !q || lc(full(id)).includes(q));
-      return ids.map(id => { const pr = x ? shiftProb(id, x.d, x.s, x.e) : null; return `<button type="button" class="st-chip ${pr ? 'busy' : ''}" data-h="shpick" data-pid="${id}">${dot(id)}<b>${bx(nm(id))}</b>${pr ? '<small>' + bx(pr.hard ? 'has a shift then' : pr.l1) + '</small>' : ''}</button>`; }).join('') || '<p class="st-empty">Nobody matches.</p>';
+      return ids.map(id => { const pr = x ? shiftProb(id, x.d, x.s, x.e) : null; return `<button type="button" class="st-chip ${pr ? 'busy' : ''}" data-h="shpick" data-pid="${bx(id)}">${dot(id)}<b>${bx(nm(id))}</b>${pr ? '<small>' + bx(pr.hard ? 'has a shift then' : pr.l1) + '</small>' : ''}</button>`; }).join('') || '<p class="st-empty">Nobody matches.</p>';
     }
     if (sheet.type === 'link') {
       const taken = {}; Object.keys(S.p).forEach(i => { if (S.p[i].l) taken[S.p[i].l] = nm(i); });
@@ -651,11 +656,11 @@
   function renderSheet() {
     if (!sheet) { host.innerHTML = ''; return; }
     let h = '', title = '', foot = '<button type="button" class="st-b" data-h="close">Done</button>', search = true;
-    if (sheet.type === 'slot') { title = sfm() ? 'Who is on safety for Qual ' + sheet.q0 + '?' : 'Who scouts Qual ' + sheet.q0 + ' ' + SN[sheet.k0] + '?'; h = (sheet.warn ? `<div class="st-recip warn st-sw2" role="alert"><span class="st-wt"><b>${bx(sheet.warn.l1)}</b><span>${bx(sheet.warn.l2)}</span></span><span class="st-row2"><button type="button" class="st-b pri" data-h="force">Place anyway</button><button type="button" class="st-b" data-h="unwarn">Choose someone else</button></span></div>` : '') + `<p class="st-help">Dimmed names are drive team members who are busy with a match then.</p><label class="st-chk"><input type="checkbox" id="stAll" ${sheet.all ? 'checked' : ''}> Show everyone, including pit crew and people marked away</label>`; }
+    if (sheet.type === 'slot') { title = sfm() ? 'Who is on safety for Qual ' + sheet.q0 + '?' : 'Who scouts Qual ' + sheet.q0 + ' ' + SN[sheet.k0] + '?'; h = (sheet.warn ? `<div class="st-recip warn st-sw2" role="alert"><span class="st-wt"><b>${bx(sheet.warn.l1)}</b><span>${bx(sheet.warn.l2)}</span></span><span class="st-row2"><button type="button" class="st-b pri" data-h="force">Place anyway</button><button type="button" class="st-b" data-h="unwarn">Choose someone else</button></span></div>` : '') + `<p class="st-help helptx">Dimmed names are drive team members who are busy with a match then.</p><label class="st-chk"><input type="checkbox" id="stAll" ${sheet.all ? 'checked' : ''}> Show everyone, including pit crew and people marked away</label>`; }
     else if (sheet.type === 'auto') { search = false; const sp = sheet.sf ? sfPlan(ui.n) : null, pl = sp ? sp.pl : planAuto(ui.n); title = (sheet.sf ? 'Fill safety for the next ' : 'Auto-fill the next ') + N() + ' matches'; h = `<label class="st-chk">Matches to fill <input type="number" class="st-in st-num" min="1" max="60" id="stAutoN" value="${N()}"></label><p class="st-recip" id="stAutoTxt" role="status">${bx(sp ? sp.txt : autoText(pl))}</p>`; foot = `<button type="button" class="st-b" data-h="close">Cancel</button><button type="button" class="st-b pri" id="stAutoGo" data-h="autoGo" ${pl.fills.length ? '' : 'disabled'}>Apply</button>`; }
     else if (sheet.type === 'clearall') { search = false; const cc = clearCounts(); title = sfm() ? 'Clear all safety assignments?' : 'Clear all scouting assignments?'; h = `<p class="st-help">This clears ${cc.slots} ${sfm() ? 'safety' : 'stands'} slot${cc.slots === 1 ? '' : 's'} across ${cc.rows} match${cc.rows === 1 ? '' : 'es'}${cc.ps ? ' and removes ' + cc.ps + (cc.ps === 1 ? ' person' : ' people') + ' from pit scouting' : ''}. People stay on the list. Pit shifts and the drive team are not touched. You can undo this.</p>`; foot = '<button type="button" class="st-b" data-h="close" id="stCancel">Cancel</button><button type="button" class="st-b dng2" data-h="doclear">Clear all</button>'; }
     else if (sheet.type === 'shp') title = 'Who is on ' + areaName(sheet.pend.a) + ' for Qual ' + sheet.pend.q + '?';
-    else if (sheet.type === 'area') { search = false; title = 'New area'; h = '<p class="st-help">A column on the Pit board, for example Inspection or Battery cart.</p><input class="st-in" id="stAreaName" maxlength="24" placeholder="Area name" autocomplete="off" aria-label="Area name">'; foot = '<button type="button" class="st-b" data-h="close">Cancel</button><button type="button" class="st-b pri" data-h="areago">Add area</button>'; }
+    else if (sheet.type === 'area') { search = false; title = 'New area'; h = '<p class="st-help helptx">A column on the Pit board, for example Inspection or Battery cart.</p><input class="st-in" id="stAreaName" maxlength="24" placeholder="Area name" autocomplete="off" aria-label="Area name">'; foot = '<button type="button" class="st-b" data-h="close">Cancel</button><button type="button" class="st-b pri" data-h="areago">Add area</button>'; }
     else if (sheet.type === 'areadel') { search = false; const n = Object.keys(S.sh).filter(k => S.sh[k].a === sheet.a).length; title = 'Remove ' + areaName(sheet.a) + '?'; h = `<p class="st-help">This removes the column and its ${n} shift${n === 1 ? '' : 's'}. People stay on the list. You can undo this.</p>`; foot = '<button type="button" class="st-b" data-h="close" id="stCancel">Cancel</button><button type="button" class="st-b dng2" data-h="areadelgo">Remove</button>'; }
     else if (sheet.type === 'clearsh') { search = false; const n = Object.keys(S.sh).length + Object.keys(S.sf).length; title = 'Clear all pit shifts?'; h = `<p class="st-help">This removes ${n} shift${n === 1 ? '' : 's'} on every day, in every area. People and areas stay. You can undo this.</p>`; foot = '<button type="button" class="st-b" data-h="close" id="stCancel">Cancel</button><button type="button" class="st-b dng2" data-h="clearshgo">Clear all</button>'; }
     else if (sheet.type === 'link') title = 'Link ' + nm(sheet.pid) + ' to a login';
@@ -757,7 +762,7 @@
   });
   function handle(b) {
     const a = b.dataset.s, id = b.dataset.pid, ro = isRO();
-    if (a === 'sec') { setSec(b.dataset.v); saveUI(); if (typeof layUI === 'function') layUI(); T.scrolled = false; T.selB = null; T.brush = null; closeSheet(); closePop(); hideRefuse(); if (ui.sec !== 'drive') fetchPres(); window.driveRedraw && window.driveRedraw(); return; }
+    if (a === 'sec') { setSec(b.dataset.v); saveUI(); view.scrollTop = 0; if (typeof layUI === 'function') layUI(); T.scrolled = false; T.selB = null; T.brush = null; closeSheet(); closePop(); hideRefuse(); if (ui.sec !== 'drive') fetchPres(); window.driveRedraw && window.driveRedraw(); return; }
     if (a === 'undo') return doUndo(); if (a === 'redo') return doRedo();
     if (a === 'jump') { const el = view.querySelector('.st-r.next') || view.querySelector('.st-r'); if (el) el.scrollIntoView({ block:'center', behavior:'smooth' }); return; }
     if (a === 'pjump') { const el = view.querySelector('.pm-r.nx') || view.querySelector('.pm-r'); if (el) el.scrollIntoView({ block:'center', behavior:'smooth' }); return; }
@@ -849,7 +854,7 @@
   // Touch: only the grip (touch-action:none) drags; chips need a 0.3 s press; everything else uses tap / brush mode.
   let ghost = null, raf = 0;
   const clean = d => { if (d) clearTimeout(d.timer); if (ghost) ghost.remove(); ghost = null; cancelAnimationFrame(raf); raf = 0; view.querySelectorAll('.st-pv,.st-pvx,.st-over,.moving').forEach(x => x.classList.remove('st-pv', 'st-pvx', 'st-over', 'moving')); document.body.classList.remove('st-dragging'); };
-  const cellEl = c => view.querySelector(`[data-drop="slot"][data-q="${c.q}"][data-k="${c.k}"]`);
+  const cellEl = c => view.querySelector(`[data-drop="slot"][data-q="${bx(c.q)}"][data-k="${bx(c.k)}"]`);
   const same2 = (a, b) => !!(a && b && a.q === b.q && a.k === b.k);
   function paintGhost() { if (!ghost || !drag) return; const d = drag, n = d.b ? (d.mode === 'rs' ? d.b.end - d.b.i0 + 1 : 0) : d.path.length + (d.move ? 1 : 0); ghost.classList.toggle('stop', !!d.stop); ghost.textContent = nm(d.pid) + (d.stop ? ' \u2022 stopped: ' + d.stop.l1 : n ? ' \u2022 ' + n + (d.b ? ' match' + (n === 1 ? '' : 'es') : ' slot' + (n === 1 ? '' : 's')) : ''); }
   // continuous blocks: resize by the bottom edge, move by the body (geometry of the overlay grid)
@@ -887,7 +892,7 @@
     const a = idxOf(d.q0), b = idxOf(+el.dataset.q); if (a < 0 || b < 0) return;
     d.path = QL.slice(Math.min(a, b), Math.max(a, b) + 1).map(r => ({ q:r.n, k:d.col })); d.stop = null;
     view.querySelectorAll('.pm-c.st-pv').forEach(c => c.classList.remove('st-pv'));
-    d.path.forEach(c => { const e = view.querySelector(`.pm-c[data-a="${d.col}"][data-q="${c.q}"]`); if (e) e.classList.add('st-pv'); });
+    d.path.forEach(c => { const e = view.querySelector(`.pm-c[data-a="${bx(d.col)}"][data-q="${bx(c.q)}"]`); if (e) e.classList.add('st-pv'); });
     paintGhost();
   }
   // pit board Safety box: resize by the bottom handle, move by the body (rows are the pit rows under the pointer)
@@ -908,18 +913,18 @@
     }
     const a = d.mode === 'rs' ? b.i0 : b.ts, z = d.mode === 'rs' ? b.end : b.ts + (b.i1 - b.i0);
     view.querySelectorAll('.pm-c.st-pv,.pm-c.st-pvx').forEach(c => c.classList.remove('st-pv', 'st-pvx'));
-    for (let i = a; i <= z; i++) { const c = view.querySelector(`.pm-c[data-a="sf"][data-q="${QL[i].n}"]`); if (c) c.classList.add('st-pv'); }
-    if (d.stop) { const c = view.querySelector(`.pm-c[data-a="sf"][data-q="${d.stop.c.q}"]`); if (c) c.classList.add('st-pvx'); }
+    for (let i = a; i <= z; i++) { const c = view.querySelector(`.pm-c[data-a="sf"][data-q="${bx(QL[i].n)}"]`); if (c) c.classList.add('st-pv'); }
+    if (d.stop) { const c = view.querySelector(`.pm-c[data-a="sf"][data-q="${bx(d.stop.c.q)}"]`); if (c) c.classList.add('st-pvx'); }
     paintGhost();
   }
   const updAny = (d, x, y) => d.mode ? (d.pit ? updatePitBlk(d, x, y) : updateBlk(d, x, y)) : ui.sec === 'pit' ? updatePit(d, x, y) : updatePaint(d, x, y);
   function startDrag() {
     drag.on = true; drag.path = []; drag.stop = null; drag.move = null; drag.over = null; drag.last = drag.src === 'slot' ? { q:drag.q, k:drag.k } : null;
     ghost = document.createElement('div'); ghost.className = 'st-ghost'; ghost.style.transform = `translate(${drag.px + 12}px,${drag.py + 12}px)`; document.body.appendChild(ghost); document.body.classList.add('st-dragging');
-    if (drag.mode && drag.pit) { const el = drag.el, i0 = idxOf(+el.dataset.r0), n = +el.dataset.n, own = new Set(), rw = view.querySelector(`.pm-c[data-a="sf"][data-q="${drag.q}"]`);
+    if (drag.mode && drag.pit) { const el = drag.el, i0 = idxOf(+el.dataset.r0), n = +el.dataset.n, own = new Set(), rw = view.querySelector(`.pm-c[data-a="sf"][data-q="${bx(drag.q)}"]`);
       for (let x = 0; x < n; x++) own.add('sf:' + QL[i0 + x].n);
       const at = rw ? idxOf(drag.q) : i0; drag.b = { el, k:'sf', i0, i1:i0 + n - 1, end:i0 + n - 1, own, ts:i0, tc:0, off:Math.max(0, Math.min(n - 1, at - i0)) };
-      view.querySelectorAll(`.pm-c[data-a="sf"][data-r0="${el.dataset.r0}"]`).forEach(c => c.classList.add('moving')); }
+      view.querySelectorAll(`.pm-c[data-a="sf"][data-r0="${bx(el.dataset.r0)}"]`).forEach(c => c.classList.add('moving')); }
     else if (drag.mode) { const el = drag.el, q = +el.dataset.q, n = +el.dataset.n, k = el.dataset.k, i0 = idxOf(q), own = new Set(), g = geo(); for (let x = 0; x < n; x++) own.add(QL[i0 + x].n + '|' + k);
       drag.b = { el, k, i0, i1:i0 + n - 1, end:i0 + n - 1, own, ts:i0, tc:SL.indexOf(k), off:g ? Math.max(0, Math.min(n - 1, rowAt(g, drag.sy) - i0)) : 0 }; el.classList.add('moving'); }
     try { drag.el.setPointerCapture(drag.id); } catch {}
@@ -963,7 +968,7 @@
   function loop() {
     raf = requestAnimationFrame(() => {
       if (!drag || !drag.on) return;
-      const r = view.getBoundingClientRect(), bd = view.querySelector('#stBoard'), br = bd && bd.getBoundingClientRect(), top = r.top + (parseFloat(getComputedStyle(view).paddingTop) || 0) + 90, bot = r.bottom - 70; let dy = 0;
+      const r = view.getBoundingClientRect(), bd = view.querySelector('#stBoard'), br = bd && bd.getBoundingClientRect(), top = r.top + (parseFloat(getComputedStyle(view).paddingTop) || 0) + (parseFloat(view.style.getPropertyValue('--sbh')) || 0) + 90, bot = r.bottom - 70; let dy = 0;
       if (br && drag.px >= br.left && drag.px <= br.right) { if (drag.py < top) dy = -Math.ceil((top - drag.py) / 5); else if (drag.py > bot) dy = Math.ceil((drag.py - bot) / 5); }
       dy = Math.max(-30, Math.min(30, dy));
       if (dy) { view.scrollTop += dy; updAny(drag, drag.px, drag.py); }

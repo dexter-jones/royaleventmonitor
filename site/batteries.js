@@ -14,7 +14,7 @@
   const fx = d => v => v == null ? '--' : v.toFixed(d), f2 = fx(2), f3 = fx(3), f0 = v => v == null ? '--' : String(Math.round(v));
   const HI = 0.025, nameOf = id => (D.bats.find(b => b.id === id) || { name:'?' }).name;
   const when = t => { const d = new Date(t); return (d.toDateString() === new Date().toDateString() ? '' : d.toLocaleDateString([], { month:'short', day:'numeric' }) + ' ') + HM.format(d); };
-  const msg = t => { $('batMsg').textContent = t; };
+  const msg = t => { const m = $('batMsg'); m.textContent = t; m.classList.remove('helptx'); };
   const clock = ms => { const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60); return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(t % 60).padStart(2, '0'); };
   const act = () => D.bats.filter(x => !x.retired);
 
@@ -42,7 +42,7 @@
   const freeCh = () => { const u = new Set(act().map(b => stats(b).loc)), r = []; for (let n = 1; n <= CH; n++) if (!u.has(n)) r.push(n); return r; };
 
   const star = id => { const t = rank().find(x => x.sc != null); return t && t.b.id === id ? ' <span class="bt-star" title="Best pick right now">&#9733;</span>' : ''; };
-  const nm = b => `<span class="nm" data-a="sel" data-id="${b.id}" title="Tap to check this battery with the Beak">${bx(b.name)}${star(b.id)}</span>`;
+  const nm = b => `<span class="nm" data-a="sel" data-id="${bx(b.id)}" title="Tap to check this battery with the Beak">${bx(b.name)}${star(b.id)}</span>`;
   const DIR = { r:-1, rAvg:-1, br:-1, f:1, fAvg:1, aAvg:1, p:1, sc:1 };   // -1 = lower is better
   let RG = {};
   function calcRG() {
@@ -75,22 +75,22 @@
     const b = inRobot(), best = rank().find(x => x.sc != null), el = $('btRobot'), s = b && stats(b);
     const swap = best ? `<button class="pri" data-a="in" data-id="${best.b.id}" type="button">${b ? 'Swap in' : 'Put in'} ${bx(best.b.name)} (best pick)</button><span class="bt-sub">${why(best.s)}</span>` : '';
     const tiles = b ? `<div class="bt-tiles"><div class="bt-tile"><b${glow('r', s.r)}>${f3(s.r)}</b><small>&Omega;${s.r > HI ? ' HIGH' : ''}</small></div>${s.f != null ? `<div class="bt-tile"><b${glow('f', s.f)}>${f2(s.f)}</b><small>LOWEST V</small></div>` : ''}${s.n ? `<div class="bt-tile"><b>${s.n}</b><small>MATCHES</small></div>` : ''}</div>` : '';
-    el.innerHTML = `<div class="sc-head"><h2>Robot</h2></div><div class="bt-rcard"><div class="bt-big">${b ? bx(b.name) : 'No battery'}</div><div class="bt-pack">${PACK(!!b)}</div><div class="bt-pk-t">${b ? `<b data-since="${s.since}">${clock(Date.now() - s.since)}</b><small>TIME IN ROBOT</small>` : '<small>TAP ROBOT ON A BATTERY</small>'}</div></div>${tiles}</div><div class="bt-acts">${b ? `<button data-a="out" data-id="${b.id}" type="button">Take out</button>` : ''}${swap}</div>`;
+    el.innerHTML = `<div class="sc-head"><h2>Robot</h2></div><div class="bt-rcard"><div class="bt-big">${b ? bx(b.name) : 'No battery'}</div><div class="bt-pack">${PACK(!!b)}</div><div class="bt-pk-t">${b ? `<b data-since="${s.since}">${clock(Date.now() - s.since)}</b><small>TIME IN ROBOT</small>` : '<small>TAP ROBOT ON A BATTERY</small>'}</div></div>${tiles}</div><div class="bt-acts">${b ? `<button data-a="out" data-id="${bx(b.id)}" type="button">Take out</button>` : ''}${swap}</div>`;
   }
   function rCh() {
     const own = {}; act().forEach(b => { const s = stats(b); if (typeof s.loc === 'number') own[s.loc] = { b, s }; });
     let h = ''; for (let n = 1; n <= CH; n++) { const o = own[n];
-      h += o ? `<div class="bt-slab on${o.b.id === sel ? ' selb' : ''}"><span class="n">${n}</span>${nm(o.b)}${rs(o.s)}<span class="tm" data-since="${o.s.since}">${clock(Date.now() - o.s.since)}</span><button class="pri" data-a="in" data-id="${o.b.id}" type="button">Robot</button><button data-a="off" data-id="${o.b.id}" type="button">Off</button><button data-a="edit" data-id="${o.b.id}" type="button" title="Rename or remove">&#9998;</button></div>`
+      h += o ? `<div class="bt-slab on${o.b.id === sel ? ' selb' : ''}"><span class="n">${n}</span>${nm(o.b)}${rs(o.s)}<span class="tm" data-since="${o.s.since}">${clock(Date.now() - o.s.since)}</span><button class="pri" data-a="in" data-id="${bx(o.b.id)}" type="button">Robot</button><button data-a="off" data-id="${bx(o.b.id)}" type="button">Off</button><button data-a="edit" data-id="${bx(o.b.id)}" type="button" title="Rename or remove">&#9998;</button></div>`
              : `<div class="bt-slab empty"><span class="n">${n}</span><span class="nm">Empty</span></div>`; }
     $('btCh').innerHTML = h; $('btChN').textContent = Object.keys(own).length + ' of ' + CH + ' in use';
   }
   function rStored() {
     const free = freeCh(), st = act().filter(b => stats(b).loc === 'cart'); let h = '';
-    st.forEach(b => { h += `<div class="bt-slab${b.id === sel ? ' selb' : ''}">${nm(b)}${rs(stats(b))}<button class="pri" data-a="in" data-id="${b.id}" type="button">Robot</button><button data-a="chg" data-id="${b.id}" data-c="${free[0] || ''}" type="button"${free.length ? '' : ' disabled'}>Charge${free.length ? ' &rarr; ' + free[0] : ''}</button><button data-a="edit" data-id="${b.id}" type="button" title="Rename or remove">&#9998;</button></div>`; });
+    st.forEach(b => { h += `<div class="bt-slab${b.id === sel ? ' selb' : ''}">${nm(b)}${rs(stats(b))}<button class="pri" data-a="in" data-id="${bx(b.id)}" type="button">Robot</button><button data-a="chg" data-id="${bx(b.id)}" data-c="${free[0] || ''}" type="button"${free.length ? '' : ' disabled'}>Charge${free.length ? ' &rarr; ' + free[0] : ''}</button><button data-a="edit" data-id="${bx(b.id)}" type="button" title="Rename or remove">&#9998;</button></div>`; });
     for (let i = st.length; i < Math.max(6, st.length + 1); i++) h += `<div class="bt-slab empty add" data-a="add"><span class="n">${i + 1}</span><span class="nm">Empty &middot; tap to add</span></div>`;
     $('btStored').innerHTML = h; $('btStN').textContent = st.length + ' stored';
   }
-  function rChips() { $('btChips').innerHTML = act().map(b => `<button class="${b.id === sel ? 'sel' : ''}" data-a="sel" data-id="${b.id}" type="button">${bx(b.name)}</button>`).join('') || '<span class="bt-sub">Add a battery first.</span>'; }
+  function rChips() { $('btChips').innerHTML = act().map(b => `<button class="${b.id === sel ? 'sel' : ''}" data-a="sel" data-id="${bx(b.id)}" type="button">${bx(b.name)}</button>`).join('') || '<span class="bt-sub">Add a battery first.</span>'; }
   const BAT_T = { check:10, replace:15 };   // minutes in the robot before "check battery" and "replace battery"
   function nextStatus() {
     const w = $('bsWord'); if (!w) return;
@@ -100,7 +100,7 @@
     const ms = Date.now() - stats(b).since, m = ms / 60000, lv = m >= BAT_T.replace ? 'replace' : m >= BAT_T.check ? 'check' : 'ok';
     T(w, { ok:'Battery OK', check:'Check battery', replace:'Replace battery' }[lv]); L(lv);
     const nx = lv !== 'ok' ? rank().find(x => x.sc != null) : null;   // when it's time to swap, say which battery to grab
-    T(i, b.name + ' \u00b7 ' + clock(ms) + ' since changed' + (nx ? ' \u00b7 grab ' + nx.b.name + ' next' : ''));
+    T(i, nx && nx.b.id !== b.id ? 'Grab ' + nx.b.name + ' next' : b.name + ' is in the robot');
   }
   function render() { calcRG(); if (!act().some(b => b.id === sel)) { const c = inRobot() || act()[0]; sel = c ? c.id : ''; } rRobot(); rCh(); rStored(); rChips(); rData(); nextStatus(); }
 
@@ -155,7 +155,7 @@
   function rLog() {
     const el = $('btMatches'), rows = D.log.map((e, i) => ({ e, i })).filter(x => !lf || x.e.b === lf).sort((x, y) => y.e.t - x.e.t || y.i - x.i);
     if (lf && !D.bats.some(b => b.id === lf)) lf = '';
-    const opts = '<option value="">All batteries</option>' + D.bats.map(b => `<option value="${b.id}"${b.id === lf ? ' selected' : ''}>${bx(b.name)}${b.retired ? ' (removed)' : ''}</option>`).join('');
+    const opts = '<option value="">All batteries</option>' + D.bats.map(b => `<option value="${bx(b.id)}"${b.id === lf ? ' selected' : ''}>${bx(b.name)}${b.retired ? ' (removed)' : ''}</option>`).join('');
     const bar = `<div class="lg-bar"><select id="lgF" aria-label="Show one battery">${opts}</select>${lf ? '<button type="button" data-g="wipeb">Delete all data for this battery</button><button type="button" data-g="killb">Remove battery and its data</button>' : ''}${D.log.length ? '<button type="button" data-g="wipe">Delete everything</button>' : ''}<span class="bt-sub">${rows.length} entr${rows.length === 1 ? 'y' : 'ies'}</span></div>`;
     if (!rows.length) { el.innerHTML = bar + '<div class="bt-sub">Nothing logged' + (lf ? ' for this battery' : '') + ' yet. Import a log file, or open Data tools and add demo data to see how the rankings react.</div>'; return; }
     el.innerHTML = bar + '<table class="bt-tbl"><tr><th>When</th><th>Battery</th><th>What happened</th><th></th></tr>' + rows.slice(0, lmax).map(({ e, i }) => `<tr><td>${when(e.t)}</td><td>${bx(nameOf(e.b))}${e.x ? ' <small class="bt-sub">dummy</small>' : ''}</td><td class="ev">${bx(EVT(e))}</td><td><button type="button" class="lgx" data-g="del" data-i="${i}" title="Delete this entry" aria-label="Delete this entry">&times;</button></td></tr>`).join('') + '</table>' + (rows.length > lmax ? `<div class="lg-bar" style="margin-top:8px"><button type="button" data-g="more">Show ${Math.min(100, rows.length - lmax)} more</button><span class="bt-sub">${rows.length - lmax} older not shown</span></div>` : '');
@@ -205,7 +205,7 @@
   // our matches on a number line: 0 = our first match, 1 = our second ... a battery used between two matches lands between them
   function matchAxis() {
     let ours = []; try { ours = sortMatches(lastMatches).filter(m => sideOf(m, curTeam())); } catch {}
-    const L = ours.map(m => ({ m, t:((m.actual_time || m.predicted_time || m.time) || 0) * 1000 })).filter(x => x.t > 0).sort((x, y) => x.t - y.t);
+    const L = ours.map(m => ({ m, t:((m.actual_time || whenSched(m)) || 0) * 1000 })).filter(x => x.t > 0).sort((x, y) => x.t - y.t);
     if (!L.length) return null;
     const gaps = []; for (let i = 1; i < L.length; i++) if (L[i].t > L[i - 1].t) gaps.push(L[i].t - L[i - 1].t);
     const gap = Math.max(300000, gaps.length ? gaps.reduce((x, y) => x + y, 0) / gaps.length : 1200000), n = L.length;
@@ -245,7 +245,7 @@
       if (P.length > 1) g += `<path d="${line} L${P[P.length - 1][0].toFixed(1)} ${H - B} L${P[0][0].toFixed(1)} ${H - B}Z" fill="url(#chG${i})"/><path d="${line}" fill="none" stroke="${x.col}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" filter="url(#chGlow)"/>`;
       P.forEach((p, j) => { g += `<circle cx="${p[0]}" cy="${p[1]}" r="${j === P.length - 1 ? 5 : 3.5}" fill="${x.col}" filter="url(#chGlow)">${j === P.length - 1 ? '<animate attributeName="r" values="4;7;4" dur="1.8s" repeatCount="indefinite"/>' : ''}</circle>`; });
     });
-    el.innerHTML = `<div class="bt-sub">${c.t}. ${c.h || ''}${note ? ' &middot; ' + note : ''}</div><svg class="bt-chsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${c.t} ${xm === 'm' ? 'by match' : 'over time'}">${g}</svg><div class="bt-leg">${allS.map(x => `<span data-id="${x.b.id}" class="${iso.size && !iso.has(x.b.id) ? 'off' : iso.has(x.b.id) ? 'on1' : ''}" style="color:${x.col}" title="Click to show only this battery"><i style="background:${x.col};box-shadow:0 0 8px ${x.col}"></i>${bx(x.b.name)} <b>${f(x.pts[x.pts.length - 1].v, c.d)}</b></span>`).join('')}${iso.size ? '<button type="button" data-all="1">Show all</button>' : allS.length > 1 ? '<span class="bt-sub">Click a battery to isolate it</span>' : ''}</div>`;
+    el.innerHTML = `<div class="bt-sub">${c.t}. ${c.h || ''}${note ? ' &middot; ' + note : ''}</div><svg class="bt-chsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${c.t} ${xm === 'm' ? 'by match' : 'over time'}">${g}</svg><div class="bt-leg">${allS.map(x => `<span data-id="${bx(x.b.id)}" class="${iso.size && !iso.has(x.b.id) ? 'off' : iso.has(x.b.id) ? 'on1' : ''}" style="color:${x.col}" title="Click to show only this battery"><i style="background:${x.col};box-shadow:0 0 8px ${x.col}"></i>${bx(x.b.name)} <b>${f(x.pts[x.pts.length - 1].v, c.d)}</b></span>`).join('')}${iso.size ? '<button type="button" data-all="1">Show all</button>' : allS.length > 1 ? '<span class="bt-sub helptx">Click a battery to isolate it</span>' : ''}</div>`;
   }
   const f = (v, d) => v.toFixed(d);
   $('btTabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.t) ct = b.dataset.t; if (b.dataset.m) cm = b.dataset.m; if (b.dataset.x) xm = b.dataset.x; rChart(); };
@@ -281,6 +281,7 @@
     const csv = ['time,battery,event,charger,percent,volts,ohms,match_low_volts,match_avg_volts,brownouts'].concat(D.log.map(e => [new Date(e.t).toISOString(), q(nameOf(e.b)), e.k, e.c || '', e.p ?? '', e.v ?? '', e.r ?? '', e.f ?? '', e.a ?? '', e.br ?? ''].join(','))).join('\n');
     const l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([csv], { type:'text/csv' })); l.download = 'battery-log.csv'; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 1000);
   };
+  window.batNow = () => { const b = feat('bat') && inRobot(); return b ? { name:b.name, since:stats(b).since } : null; };
   window.batSet = v => { batOpen = !!v; view.hidden = !batOpen; syncViewTabs(); if (batOpen) render(); };
   nextStatus(); setInterval(nextStatus, 1000);
   setInterval(() => { if (batOpen) view.querySelectorAll('[data-since]').forEach(el => { el.textContent = clock(Date.now() - +el.dataset.since); }); }, 1000);   // live timers only, so the glow never restarts

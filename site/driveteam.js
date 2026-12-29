@@ -39,13 +39,12 @@ window.staffDay = SD.day; window.staffTime = SD.t;
   const who = (r, k) => (k && D.ov[k] && D.ov[k][r] !== undefined ? D.ov[k][r] : D.def[r]) || '';
   const sn = n => window.shortName ? window.shortName(n, people().map(o => o.n)) : n;   // first name only, plus last initial when two people share a first name
 
-  function paint() {   // the Next Match card and the safety strip
-    $('ourDrive').innerHTML = key ? ROLES.map(([r, n]) => who(r, key) ? `<i>${n}</i><b>${bx(sn(who(r, key)))}</b>` : '').join('') : '';
+  function paint() {   // the Next Match card (only people who are not in their usual spot) and the safety strip
+    $('ourDrive').innerHTML = key ? ROLES.map(([r, n]) => isOv(key, r) && who(r, key) ? `<i>${n}</i><b>${bx(sn(who(r, key)))}</b>` : '').join('') : '';
     const pl = key && D.plan && D.plan[key] ? String(D.plan[key]).trim() : ''; $('ourPlan').innerHTML = pl ? '<b>Plan</b> ' + bx(pl) : '';
-    const nm = mine().find(m => m.key === key), ps = window.pitSafety ? window.pitSafety() : null, sf = ps ? ps.name : '', st = $('safety'), mt = ps && ps.t && SD.multi() ? ps.t : 0; st.hidden = !sf;
+    const ps = window.pitSafety ? window.pitSafety() : null, sf = ps ? ps.name : '', st = $('safety'), mt = ps && ps.t && SD.multi() ? ps.t : 0; st.hidden = !sf;
     $('safetyTxt').innerHTML = sf ? '<small>Safety' + (mt ? ' \u00b7 ' + bx(SD.t(mt).split(' ')[0]) : '') + '</small><b>' + bx(sn(sf)) + '</b>' : '';
     st.style.setProperty('--sl', Math.max(.55, Math.min(1, 13 / Math.max(1, sf.length))).toFixed(2));
-    if (key && nm && SD.multi() && whenSched(nm)) $('ourDrive').innerHTML = '<i>Day</i><b>' + bx(SD.day(whenSched(nm))) + '</b>' + $('ourDrive').innerHTML;
   }
   window.driveRepaint = () => paint();
   window.driveSync = k => { key = k; paint(); if (open && document.activeElement?.id !== 'dvPlan') { if (window.staffSec && window.staffSec() !== 'drive') window.staffTick?.(); else draw(); } };
@@ -96,23 +95,23 @@ window.staffDay = SD.day; window.staffTime = SD.t;
     const dis = ms.length && !ro() ? '' : ' disabled', fl = foc ? label(ms.find(m => m.key === foc)) : 'the selected match';
     const bt = (a, l, t, c) => `<button type="button" class="st-b ${c || ''}" data-d="${a}" title="${bx(t)}"${dis}>${l}</button>`, g = (x, lb) => `<span class="st-g" role="group" aria-label="${lb}">${x}</span>`;
     const nm = people().map(o => o.n), sf = D.def.safety || '';
-    return `<div class="st-tb" role="toolbar" aria-label="Drive team tools">${ro() ? '' : g(bt('fill', 'Auto-fill roles \u25B8', 'Fill empty boxes from the match before, starting at ' + fl, 'pri'), 'Auto-fill') + g(bt('copy1', 'Copy to next', 'Copy every role of ' + fl + ' into the next match') + bt('copyN', 'Same for', 'Copy every role of ' + fl + ' forward for N matches') + `<input type="number" class="st-in st-num st-nn" min="1" max="999" id="dgN" value="${F.n}" aria-label="How many matches the tools change" title="How many matches the tools change">` + bt('rotate', 'Rotate', 'Move each person one role over, in each of the next N matches') + bt('shiftE', '\u25C0 Shift', 'Pull everyone one match earlier (a match was dropped)') + bt('shiftL', 'Shift \u25B6', 'Push everyone one match later (a match was added)'), 'Fill tools')
+    return `<div class="st-tb" role="toolbar" aria-label="Drive team tools">${ro() ? '' : g(bt('fill', 'Auto-fill roles \u25B8', 'Fill empty boxes from the match before, starting at ' + fl, 'pri'), 'Auto-fill') + g(bt('copy1', 'Copy to next', 'Copy every role of ' + fl + ' into the next match') + bt('copyN', 'Same for', 'Copy every role of ' + fl + ' forward for N matches') + `<input type="number" class="st-in st-num st-nn" min="1" max="999" id="dgN" value="${bx(F.n)}" aria-label="How many matches the tools change" title="How many matches the tools change">` + bt('rotate', 'Rotate', 'Move each person one role over, in each of the next N matches') + bt('shiftE', '\u25C0 Shift', 'Pull everyone one match earlier (a match was dropped)') + bt('shiftL', 'Shift \u25B6', 'Push everyone one match later (a match was added)'), 'Fill tools')
       + g(bt('clearall', 'Clear all', 'Empty every role and the usual lineup (asks first, one undo step)', 'dng'), 'Danger')}</div>`;
   }
   function draw() {
     if (window.staffSec && window.staffSec() !== 'drive') { window.staffDraw(view); return; }   // Pit / Scouting / People sections live in staffing.js
     const ms = mine(), ni = ms.findIndex(m => !done(m)), nx = ni < 0 ? ms.length : ni, foc = focKey(ms), first = F.played ? 0 : Math.max(0, nx - 1), list = ms.slice(first), multi = SD.multi(), ph = phone();
     let pos = 0, tpl = [], pre = '', dk = '';
-    const P = list.map((m, x) => { const t = whenSched(m), k = t ? SD.key(t) : ''; if (multi && k !== dk) { dk = k; pos++; tpl.push('var(--dh)'); pre += `<div class="sd-day" style="grid-row:${pos}" data-day="${k}">${bx(t ? SD.day(t) : 'Time not posted yet')}</div>`; } pos++; tpl.push('var(--rh)'); return { m, p:pos, k, pl:done(m), x:first + x }; });
+    const P = list.map((m, x) => { const t = whenSched(m), k = t ? SD.key(t) : ''; if (multi && k !== dk) { dk = k; pos++; tpl.push('var(--dh)'); pre += `<div class="sd-day" style="grid-row:${pos}" data-day="${bx(k)}">${bx(t ? SD.day(t) : 'Time not posted yet')}</div>`; } pos++; tpl.push('var(--rh)'); return { m, p:pos, k, pl:done(m), x:first + x }; });
     let body = '';
     if (ph) {
       let d2 = ''; body = P.map(o => { const t = whenSched(o.m); let h = ''; if (multi && o.k !== d2) { d2 = o.k; h = `<div class="sd-day">${bx(t ? SD.day(t) : 'Time not posted yet')}</div>`; }
-        return h + `<div class="dg-pm ${o.pl ? 'pl' : ''} ${o.m.key === key ? 'nx' : ''}"><div class="dg-ph"><b>${bx(label(o.m))}${o.m.key === key ? '<em>NEXT</em>' : ''}</b><small>${bx(SD.t(t) || 'time not posted')}</small></div>${ROLES2.map(([r, n]) => { const v = who(r, o.m.key); return `<button type="button" class="dg-pc ${r === 'safety' ? 'sf' : ''}" data-d="cell" data-k="${o.m.key}" data-r="${r}"><i>${n}</i>${v ? `<b>${bx(v)}</b>` : '<b class="e">\u2014</b>'}</button>`; }).join('')}</div>`; }).join('');
+        return h + `<div class="dg-pm ${o.pl ? 'pl' : ''} ${o.m.key === key ? 'nx' : ''}"><div class="dg-ph"><b>${bx(label(o.m))}${o.m.key === key ? '<em>NEXT</em>' : ''}</b><small>${bx(SD.t(t) || 'time not posted')}</small></div>${ROLES2.map(([r, n]) => { const v = who(r, o.m.key); return `<button type="button" class="dg-pc ${r === 'safety' ? 'sf' : ''}" data-d="cell" data-k="${bx(o.m.key)}" data-r="${r}"><i>${n}</i>${v ? `<b>${bx(v)}</b>` : '<b class="e">\u2014</b>'}</button>`; }).join('')}</div>`; }).join('');
     } else {
       let cells = '', blks = '';
       P.forEach(o => { const me = sideOf(o.m, curTeam()), nxt = o.m.key === key;
-        cells += `<button type="button" class="dg-rl ${me ? me.color[0] : ''} ${o.pl ? 'pl' : ''} ${o.m.key === foc ? 'foc' : ''} ${nxt ? 'nx' : ''}" style="grid-row:${o.p}" data-d="foc" data-k="${o.m.key}" data-x="${o.x}" title="Start the tools from this match"><b>${bx(label(o.m))}${nxt ? '<em>NEXT</em>' : ''}</b><small>${bx(SD.t(whenSched(o.m)) || 'time not posted')}${me ? ' \u00b7 ' + me.color + ' ' + me.pos : ''}</small></button>`;
-        ROLES2.forEach(([r, n], c) => { cells += `<button type="button" class="dg-cell ${o.pl ? 'pl' : ''}" style="grid-row:${o.p};grid-column:${c + 2}" data-d="cell" data-k="${o.m.key}" data-r="${r}" data-x="${o.x}" aria-label="${bx(label(o.m) + ' ' + n)}: empty, click to choose someone"></button>`; }); });
+        cells += `<button type="button" class="dg-rl ${me ? me.color[0] : ''} ${o.pl ? 'pl' : ''} ${o.m.key === foc ? 'foc' : ''} ${nxt ? 'nx' : ''}" style="grid-row:${o.p}" data-d="foc" data-k="${bx(o.m.key)}" data-x="${o.x}" title="Start the tools from this match"><b>${bx(label(o.m))}${nxt ? '<em>NEXT</em>' : ''}</b><small>${bx(SD.t(whenSched(o.m)) || 'time not posted')}${me ? ' \u00b7 ' + me.color + ' ' + me.pos : ''}</small></button>`;
+        ROLES2.forEach(([r, n], c) => { cells += `<button type="button" class="dg-cell ${o.pl ? 'pl' : ''}" style="grid-row:${o.p};grid-column:${c + 2}" data-d="cell" data-k="${bx(o.m.key)}" data-r="${r}" data-x="${o.x}" aria-label="${bx(label(o.m) + ' ' + n)}: empty, click to choose someone"></button>`; }); });
       ROLES2.forEach(([r, rn], c) => { let x = 0; while (x < P.length) { const nm = who(r, P[x].m.key); if (!nm) { x++; continue; } let y = x; while (y + 1 < P.length && lc(who(r, P[y + 1].m.key)) === lc(nm) && P[y + 1].k === P[x].k) y++;
         const a = P[x], b = P[y], n = y - x + 1, dup = P.slice(x, y + 1).some(o => holds(o.m.key, nm, r)), sel = F.selB && F.selB.r === r && F.selB.x0 === a.x;
         blks += `<div class="dg-blk c${c} ${r === 'safety' ? 'sf' : ''} ${sel ? 'sel' : ''} ${a.pl ? 'pl' : ''} ${dup ? 'warn' : ''} ${n > 1 ? 'tall' : ''}" role="button" tabindex="0" aria-pressed="${!!sel}" style="grid-row:${a.p} / span ${n};grid-column:${c + 2}" data-d="blk" data-r="${r}" data-x0="${a.x}" data-x1="${b.x}" data-n="${bx(nm)}" ${dup ? `title="${bx(nm + ' also holds another role in one of these matches')}"` : ''} aria-label="${bx(nm + ', ' + rn + ', ' + (n > 1 ? rng(a.m, b.m) : label(a.m)))}"><b data-who="n:${bx(nm)}" title="Open ${bx(nm)}'s schedule">${bx(sn(nm))}</b><small>${bx(n > 1 ? rng(a.m, b.m) : label(a.m))}</small>${ro() ? '' : '<u class="dg-rs" title="Drag to extend or shorten"></u>'}</div>`;
@@ -130,9 +129,9 @@ window.staffDay = SD.day; window.staffTime = SD.t;
         ${P.length ? body : '<p class="dv-help">Your matches show up here once the schedule is loaded.</p>'}
         <div class="dv-legend">Blocks run while the same person keeps a role. Safety is set on the Pit tab.</div></div>
       <div class="dv-side"><div class="dv-card"><h2>${key && sel ? 'Plan for ' + bx(label(sel)) : 'Match plan'}</h2>
-        ${key ? `<p class="dv-help">Strategy for our next match. It shows under the next match on the Match Tracker.</p><textarea id="dvPlan" class="dv-plan" placeholder="e.g. Defend 3476 after auto, climb at 20 s">${bx((D.plan || {})[key] || '')}</textarea>` : '<p class="dv-help">Shows up once your next match is known.</p>'}</div></div></div>`
+        ${key ? `<p class="dv-help helptx">Strategy for our next match. It shows under the next match on the Match Tracker.</p><textarea id="dvPlan" class="dv-plan" placeholder="e.g. Defend 3476 after auto, climb at 20 s">${bx((D.plan || {})[key] || '')}</textarea>` : '<p class="dv-help">Shows up once your next match is known.</p>'}</div></div></div>`
       + (pick ? modal() : '');
-    const tb = view.querySelector('.st-tb'); view.style.setProperty('--tbh', (tb ? tb.offsetHeight : 0) + 'px'); curDay();
+    if (window.schedPin) window.schedPin(view); curDay();
   }
   function curDay() { const c = $('sdCur'); if (!c || c.dataset.multi !== '1') return; const hd = view.querySelector('.dg-hd'); if (!hd) return; const y = hd.getBoundingClientRect().bottom; let t = ''; view.querySelectorAll('.sd-day').forEach(d => { if (d.getBoundingClientRect().top <= y + 2) t = d.textContent; }); c.textContent = t ? t.replace(/^(\w{3})\w*,/, '$1,') : (view.querySelector('.sd-day') || {}).textContent || 'Match'; }
   view.addEventListener('scroll', () => { if (open) curDay(); }, { passive:true });
@@ -226,7 +225,7 @@ window.staffDay = SD.day; window.staffTime = SD.t;
     if (!dr || e.pointerId !== dr.id) return;
     if (!dr.on) { if (Math.hypot(e.clientX - dr.sx, e.clientY - dr.sy) < (dr.touch ? 10 : 5)) return; if (dr.touch) { clearTimeout(dr.timer); dr = null; return; } startDr(); }
     ghost.style.transform = `translate(${e.clientX + 12}px,${e.clientY + 12}px)`;
-    const vr = view.getBoundingClientRect(); if (e.clientY < vr.top + 90) view.scrollTop -= 18; else if (e.clientY > vr.bottom - 60) view.scrollTop += 18;
+    const vr = view.getBoundingClientRect(); if (e.clientY < vr.top + 150) view.scrollTop -= 18; else if (e.clientY > vr.bottom - 60) view.scrollTop += 18;
     const c = cellAtPt(e.clientX, e.clientY); if (!c) return; const x = +c.dataset.x, ms = gridMs(); clearPv(); dr.stop = '';
     if (dr.kind === 'paint') {
       dr.r = c.dataset.r; dr.a = x; const s = 1; dr.path = [];   // no trail: only the cell under the pointer

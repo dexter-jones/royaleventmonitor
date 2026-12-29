@@ -3,7 +3,7 @@
   const host = document.getElementById('pitHost'), root = host.attachShadow({ mode:'open' });
   root.appendChild(document.getElementById('pitTpl').content.cloneNode(true));
   const P = id => root.getElementById(id) || document.getElementById(id);   // map parts live in the shadow root, toolbar controls in the page
-  const pesc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+  const pesc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const trunc = (s, n) => s.length > n ? s.slice(0, n - 1) + '\u2026' : s;
   const MKEY = 'frcPit.media.v3', NS = 'http://www.w3.org/2000/svg';
   const jget = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch { return d; } };
@@ -28,7 +28,66 @@
   const saveMedia = () => jset(MKEY, media);
   const T = n => S.teams[n] || (teamCache[n] ? { nick:teamCache[n].nick } : {});
   const addrOf = n => S.addrOf[n] || S.addr[n] || '';
-  const status = t => { P('pitStatus').textContent = t; };
+  const status = t => { const e = P('pitStatus'); e.textContent = t; e.title = t; };
+
+  // Part requests mode (data comes from window.Parts, built in parts.js)
+  document.querySelectorAll('.pitctl, .titlebox.ctx-pit').forEach(e => e.remove());   // these controls now live on the Pit Map's own bar
+  const MODEK = 'rem_pitmode';
+  let pmode = 'scout'; try { if (localStorage.getItem(MODEK) === 'parts') pmode = 'parts'; } catch {}
+  const isParts = () => pmode === 'parts';
+  const tkey = t => String(t == null ? '' : t).replace(/^frc/i, '').trim();
+  const tsMs = r => { let t = +r.ts || 0; return t && t < 1e12 ? t * 1000 : t; };
+  const rqList = () => { try { const l = window.Parts && window.Parts.list && window.Parts.list(); return Array.isArray(l) ? l.filter(r => r && r.team != null).sort((a, b) => tsMs(b) - tsMs(a)) : []; } catch { return []; } };
+  const rqMap = () => { const m = {}; rqList().forEach(r => { (m[tkey(r.team)] = m[tkey(r.team)] || []).push(r); }); return m; };
+  const rqId = r => String(r.id == null ? r.team + ':' + r.ts : r.id);
+  function ago(r) {
+    const t = tsMs(r); if (!t) return ''; const m = Math.floor(Math.max(0, Date.now() - t) / 60000);
+    if (m < 1) return 'just now'; if (m < 60) return m + ' min ago'; const h = Math.floor(m / 60); return h < 24 ? h + ' h ago' : Math.floor(h / 24) + ' d ago';
+  }
+  let unsubParts = null, rqSigLast = '';
+  const rqSig = () => rqList().map(r => rqId(r) + '|' + (r.text || '') + '|' + (r.pit || '')).join('~') + '@' + Math.floor(Date.now() / 60000);
+  function bindParts() {
+    const Pt = window.Parts; if (!Pt) return;
+    try { Pt.pitOf = n => addrOf(tkey(n)) || null; } catch {}
+    if (unsubParts || typeof Pt.onChange !== 'function') return;
+    try { const u = Pt.onChange(() => refreshParts()); unsubParts = typeof u === 'function' ? u : () => {}; } catch {}
+  }
+  function refreshParts() {
+    rqSigLast = rqSig(); const n = rqList().length, b = P('mBadge');
+    if (b) { b.textContent = n; b.hidden = !n; P('mParts').setAttribute('aria-label', 'Part requests' + (n ? ', ' + n + ' open' : '')); }
+    if (S.pOpen && !rqList().some(r => rqId(r) === S.pOpen)) S.pOpen = null;
+    paintRq(); renderParts(); sheetTxt();
+  }
+  function paintRq() {
+    const m = isParts() ? rqMap() : {};
+    root.querySelectorAll('.pitg').forEach(el => el.classList.toggle('rq', (el.dataset.ts || el.dataset.t || '').split(',').filter(Boolean).some(n => m[n])));
+  }
+  function renderParts() {
+    const c = P('partsCard'); if (!c || !isParts()) return;
+    const list = rqList(), act = root.activeElement, keep = act && act.dataset ? act.dataset.rq : '';
+    let h = `<h3>Part requests (${list.length})</h3>`;
+    if (S.sel && !list.some(r => tkey(r.team) === S.sel)) h += `<div class="pnote" role="status"><b>${pesc(S.sel)} ${pesc(T(S.sel).nick || '')}</b>${addrOf(S.sel) ? ' \u00b7 Pit ' + pesc(addrOf(S.sel)) : ''}<div>No part request</div></div>`;
+    if (!list.length) h += '<div class="sub">No open part requests</div>';
+    h += list.map((r, i) => {
+      const t = tkey(r.team), id = rqId(r), op = S.pOpen === id, pit = r.pit || addrOf(t), when = tsMs(r);
+      // the row already shows the request text, so the open part adds what helps you find them: when it was posted and their next match
+      const nm = op && sortMatches(lastMatches || []).find(m => !done(m) && sideOf(m, t)), nt = nm && whenSched(nm);
+      const nxt = !op ? '' : `<div class="ptxt">${nm ? 'Next match: ' + pesc(label(nm)) + (nt ? ' at ' + pesc(clock(nt)) : '') : 'No upcoming match'}</div>`;
+      return `<div class="prq${op ? ' open' : ''}${S.sel === t ? ' sel' : ''}"><button type="button" class="prh" id="prh${i}" data-rq="${pesc(id)}" data-rt="${pesc(t)}" aria-expanded="${op}" aria-controls="prp${i}"><span class="tn">${pesc(t)}</span><span class="nm">${pesc(T(t).nick || '')}</span><span class="ad">${pesc(pit ? 'Pit ' + pit : '--')}</span><span class="pt">${pesc(r.text || '')}</span><span class="pg">${pesc(ago(r))}</span></button>` +
+        `<div class="prp" id="prp${i}" role="region" aria-labelledby="prh${i}"${op ? '' : ' hidden'}>${nxt}<div class="sub">${when ? 'Posted ' + pesc(new Date(when).toLocaleString([], { month:'short', day:'numeric', hour:'numeric', minute:'2-digit' })) : ''}</div></div></div>`;
+    }).join('');
+    c.innerHTML = h;
+    if (keep) { const b = [...c.querySelectorAll('[data-rq]')].find(x => x.dataset.rq === keep); if (b) b.focus({ preventScroll:true }); }
+  }
+  function setMode(m, quiet) {
+    pmode = m === 'parts' ? 'parts' : 'scout';
+    if (!quiet) { try { localStorage.setItem(MODEK, pmode); } catch {} }
+    host.setAttribute('data-mode', pmode);
+    P('mScout').setAttribute('aria-checked', String(pmode === 'scout')); P('mParts').setAttribute('aria-checked', String(pmode === 'parts'));
+    if (pmode === 'parts') { const m2 = S.sel && rqMap()[S.sel]; S.pOpen = m2 ? rqId(m2[0]) : null; }
+    if (S.loaded) { renderAll(); refreshParts(); } else sheetTxt();
+  }
+  window.pitToggleMode = () => setMode(isParts() ? 'scout' : 'parts');
 
   async function nexus(path) {
     const r = await fetch('https://frc.nexus/api/v1/event/' + ev() + path, { headers: { 'Nexus-Api-Key': cfg.nexus } });
@@ -341,7 +400,7 @@
     const mine = ms.filter(m => sideOf(m, t)), n = mine.find(m => !done(m));
     if (!n) { S.nextNote = mine.length ? 'All of our scheduled matches are played.' : 'We are not in any posted match yet.'; return; }
     const us = sideOf(n, t).color, them = us === 'red' ? 'blue' : 'red';
-    S.next = { key:n.key, label:label(n), time:(n.predicted_time || n.time || 0) * 1000, us, ours:n.alliances[us].team_keys.map(num), opps:n.alliances[them].team_keys.map(num) };
+    S.next = { key:n.key, label:label(n), time:(whenSched(n) || 0) * 1000, us, ours:n.alliances[us].team_keys.map(num), opps:n.alliances[them].team_keys.map(num) };
   }
 
   // lazy media queue: only fetch on demand (selected/match teams or photo mode)
@@ -451,7 +510,7 @@
       const body = t
         ? `<g class="pc" ${sc}><title>${pesc(tList.map(n => n + ' ' + (T(n).nick || '')).join(' / ') + ' (pit ' + id + ')')}</title><image class="pimg" x="-50" y="-50" width="100" height="100" clip-path="url(#pc)" preserveAspectRatio="xMidYMid slice" loading="lazy" decoding="async" style="display:none"/><rect class="pov" x="-50" y="-50" width="100" height="100" rx="7" style="display:none"/>${logoSvg}<text class="pa" x="${corner ? -2 : -46}" y="${corner ? -38 : -37}" style="font-size:11px">${pesc(id)}</text><text class="pn" x="${numX}" y="${numY}" text-anchor="${corner ? 'start' : 'middle'}" style="font-size:${numSz}px">${pesc(trunc(labelNums, 14))}</text>${nameSvg}</g>`
         : `<g class="pc" ${sc}><text class="pa" y="5" text-anchor="middle">${pesc(id)}</text></g>`;
-      parts.push(`<g class="pitg" data-a="${pesc(id)}" data-t="${pesc(t)}" data-ts="${pesc(tList.join(','))}" transform="translate(${p.position.x} ${p.position.y})"><g transform="${rot(p.angle).trim()}"><rect class="pit ${t ? '' : 'free'}" x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}"/></g>${body}</g>`);
+      parts.push(`<g class="pitg" data-a="${pesc(id)}" data-t="${pesc(t)}" data-ts="${pesc(tList.join(','))}" transform="translate(${p.position.x} ${p.position.y})"><g transform="${rot(p.angle).trim()}"><rect class="pit ${t ? '' : 'free'}" x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}"/>${t ? `<rect class="rqr" x="${-w / 2 + 4}" y="${-h / 2 + 4}" width="${w - 8}" height="${h - 8}" rx="5"/>` : ''}</g>${body}</g>`);
     });
     parts.push('<rect class="selring" id="selring" style="display:none"/>');
     P('layer').innerHTML = parts.join('');
@@ -479,7 +538,7 @@
     r[curTeam()] = 'us'; S.role = r;
   }
   function paintRoles() {
-    const layer = P('layer'), ring = P('selring');
+    const layer = P('layer'), ring = P('selring'); paintRq();
     const opps = [], partners = [], ours = [];
     root.querySelectorAll('.pitg').forEach(el => {
       const list = (el.dataset.ts || el.dataset.t || '').split(',').filter(Boolean);
@@ -487,7 +546,7 @@
       let r = '';
       for (const n of list) {
         const cand = S.role[n] || '';
-        if (!cand || (cand.startsWith('opp') && !cfg.pitOpp)) continue;
+        if (!cand || (cand.startsWith('opp') && !cfg.pitOpp) || (isParts() && cand !== 'us')) continue;
         if (!r || (prio[cand] || 0) > (prio[r] || 0)) r = cand;
       }
       const t = el.dataset.t, show = !!r;
@@ -504,7 +563,7 @@
     // Bring highlighted pits to the top in SVG DOM order: opponents, then red/blue partners, then our pit, then selring.
     if (layer) {
       const before = ring && ring.parentNode === layer ? ring : null;
-      [...opps, ...partners, ...ours].forEach(el => layer.insertBefore(el, before));
+      [...opps, ...partners, ...root.querySelectorAll('.pitg.rq'), ...ours].forEach(el => layer.insertBefore(el, before));
     }
   }
   // TBA team avatars are only 40x40. Blowing them up directly gives blocky edges, so enlarge them once (in 2x steps, high quality) and keep the result.
@@ -545,6 +604,7 @@
 
   const rowHtml = (t, cls) => `<button class="trow ${cls}" data-t="${pesc(t)}"><span class="tn">${pesc(t)}</span><span class="nm">${pesc(T(t).nick || '')}</span><span class="ad">${pesc(addrOf(t) || '--')}</span></button>`;
   function renderNext() {
+    if (isParts()) return;
     const n = S.next, c = P('nextCard'), us = curTeam();
     if (!n) { c.innerHTML = `<h3>Team ${pesc(us)} \u00b7 Next match</h3><div class="big">No upcoming match</div><div class="sub">${pesc(S.nextNote)}</div>` + (us ? '<div class="grp">Our pit</div>' + rowHtml(us, 'us') : ''); return; }
     const tm = n.time ? HM.format(new Date(n.time)) : 'time not posted', them = n.us === 'red' ? 'blue' : 'red';
@@ -553,6 +613,7 @@
       '<div class="grp">Opponents</div>' + n.opps.map(t => rowHtml(t, 'opp' + them)).join('');
   }
   function renderSel() {
+    if (isParts()) return;
     const n = S.sel, c = P('selCard');
     if (!n) { c.innerHTML = '<h3>Team details</h3><div class="sub">Click a pit or a team to see its logo, photo, name, and location.</div>'; return; }
     const t = T(n), m = media[n] || {}, r = S.role[n], a = addrOf(n), rk = ranks[n], ins = S.insp && S.insp[n];
@@ -566,11 +627,11 @@
     c.innerHTML = '<h3>Team details</h3>' +
       (ph.length ? `<img class="photo" id="selPhoto" src="${pesc(ph[pi])}" referrerpolicy="no-referrer" alt="Robot photo" onerror="this.style.display='none'"><div class="pcap">Photo ${pi + 1} of ${ph.length}${ph.length > 1 ? ' \u00b7 click the photo for the next one' : ''}</div>` : (m.photosDone ? '' : '<div class="pcap">Loading photos...</div>')) +
       `<div class="hd">${avSrc ? `<img class="logo" src="${pesc(hires(n, avSrc))}" alt="">` : ''}<div><div class="big">${pesc(n)} ${chip}</div><div class="sub" style="margin-top:0">${pesc(t.nick || '')}</div></div></div>` +
-      kv('Pit', a ? pesc(a) : 'Not assigned') + kv('From', pesc(from)) + kv('Organization', pesc(trunc(t.name || '', 90))) + kv('Rookie year', t.rookie || '') +
-      kv('Rank', rk ? `#${rk.rank}${rk.rec ? ` (${rk.rec})` : ''}` : '') + kv('Inspection', pesc(insTxt)) + kv('Website', site);
+      kv('Pit', a ? pesc(a) : 'Not assigned') + kv('From', pesc(from)) + kv('Organization', pesc(trunc(t.name || '', 90))) + kv('Rookie year', pesc(t.rookie || '')) +
+      kv('Rank', rk ? `#${pesc(rk.rank)}${rk.rec ? ` (${pesc(rk.rec)})` : ''}` : '') + kv('Inspection', pesc(insTxt)) + kv('Website', site);
     const im = P('selPhoto'); if (im) im.onclick = () => { S.photoIdx[n] = (pi + 1) % ph.length; renderSel(); };
   }
-  function renderAll() { computeRoles(); paintRoles(); paintIcons(); renderNext(); renderSel(); applyFind(); moveSel(); }
+  function renderAll() { computeRoles(); paintRoles(); paintIcons(); renderNext(); renderSel(); renderParts(); applyFind(); moveSel(); }
 
   const pitBox = n => S.map && Object.values(S.map.pits).find(q => String(q.team) === n) || null;
   function moveSel() {
@@ -580,8 +641,12 @@
     ring.style.display = ''; ring.setAttribute('x', p.position.x - p.size.x / 2 - 4); ring.setAttribute('y', p.position.y - p.size.y / 2 - 4);
     ring.setAttribute('width', p.size.x + 8); ring.setAttribute('height', p.size.y + 8);
   }
-  const sheetTxt = () => { const b = P('sheetBtn'); if (b) b.innerHTML = S.sel ? 'Team ' + S.sel + ' details &#9662;' : 'Details and legend &#9662;'; };
-  function select(n, focus) { S.sel = n || null; wantMedia(n, true, true); renderSel(); moveSel(); sheetTxt(); if (n && focus) focusTeam(n); }
+  const sheetTxt = () => { const b = P('sheetBtn'); if (b) b.innerHTML = isParts() ? 'Part requests (' + rqList().length + ') &#9662;' : S.sel ? 'Team ' + S.sel + ' details &#9662;' : 'Details and legend &#9662;'; };
+  function select(n, focus) {
+    S.sel = n || null; if (!isParts()) wantMedia(n, true, true); renderSel(); moveSel();
+    if (isParts()) { const m = n && rqMap()[n]; S.pOpen = m ? rqId(m[0]) : null; renderParts(); const o = !isPhone() && root.querySelector('.prq.open'); if (o) o.scrollIntoView({ block:'nearest' }); }
+    sheetTxt(); if (n && focus) focusTeam(n);
+  }
   const matches = (n, q) => n.startsWith(q) || (T(n).nick || '').toLowerCase().includes(q) || addrOf(n).toLowerCase() === q;
   function applyFind() {
     const q = P('find').value.trim().toLowerCase();
@@ -655,9 +720,20 @@
   P('bIn').onclick = () => { const r = wrapSize(); zoomAt(r.w / 2, r.h / 2, 1.4); };
   P('bOut').onclick = () => { const r = wrapSize(); zoomAt(r.w / 2, r.h / 2, 1 / 1.4); };
   P('bFit').onclick = fit;
+  P('bOpt').onclick = e => { const b = e.currentTarget; b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true')); };   // phones only: the options stay folded so the map keeps the room
   window.pitReload = () => load();
   P('side').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b && b.dataset.t) { select(b.dataset.t, true); if (isPhone()) host.scrollTo({ top:0, behavior:'smooth' }); } });   // phones: the map sits above the details, so show it
-  P('sheetBtn').onclick = () => { const t = S.sel ? P('selCard') : P('nextCard'); host.scrollTo({ top:Math.max(0, t.getBoundingClientRect().top - host.getBoundingClientRect().top + host.scrollTop - 8), behavior:'smooth' }); };
+  P('sheetBtn').onclick = () => { const t = isParts() ? P('partsCard') : S.sel ? P('selCard') : P('nextCard'); host.scrollTo({ top:Math.max(0, t.getBoundingClientRect().top - host.getBoundingClientRect().top + host.scrollTop - 8), behavior:'smooth' }); };
+  P('mScout').onclick = () => setMode('scout'); P('mParts').onclick = () => setMode('parts');
+  P('partsCard').addEventListener('click', e => {
+    const b = e.target.closest('[data-rq]'); if (!b) return; const id = b.dataset.rq;
+    if (S.pOpen === id) { S.pOpen = null; renderParts(); return; }
+    select(b.dataset.rt, true); S.pOpen = id; renderParts(); if (isPhone()) host.scrollTo({ top:0, behavior:'smooth' });
+  });
+  P('partsCard').addEventListener('keydown', e => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const bs = [...P('partsCard').querySelectorAll('.prh')], i = bs.indexOf(root.activeElement); if (i < 0) return;
+    e.preventDefault(); (bs[i + (e.key === 'ArrowDown' ? 1 : -1)] || bs[i]).focus();
+  });
   P('toMap').onclick = () => host.scrollTo({ top:0, behavior:'smooth' }); sheetTxt();
   root.addEventListener('keydown', e => { if (/INPUT|SELECT|TEXTAREA/.test(e.composedPath()[0].tagName)) e.stopPropagation(); });
 
@@ -681,7 +757,7 @@
     P('sLook').value = look(); P('sIcon').value = icon(); P('sTile').value = tile(); P('cOpp').checked = !!cfg.pitOpp;
   }
   function show() {
-    open = true; host.classList.add('open'); sync(); syncViewTabs(); syncHH();
+    open = true; host.classList.add('open'); sync(); bindParts(); refreshParts(); syncViewTabs(); syncHH();
     if (!S.loaded || S.ctx !== ctxKey()) load(); else { pickNext(); renderAll(); requestAnimationFrame(() => { if (!S.moved) fit(); }); }
   }
   function hide() { open = false; host.classList.remove('open'); syncViewTabs(); syncHH(); }
@@ -690,12 +766,15 @@
   window.pitClose = () => { if (open) hide(); };
   window.pitSync = sync;
   window.pitIsOpen = () => open;
+  if (window.ResizeObserver) new ResizeObserver(() => host.style.setProperty('--pbar-h', P('pbar').offsetHeight + 'px')).observe(P('pbar'));
+  bindParts(); setMode(pmode, true);
   syncViewTabs(); syncHH(); showHdr(); hideHdrSoon(3500);
   setInterval(() => {
     if (!open) return;
     if (S.ctx !== ctxKey()) { load(); return; }
-    const before = S.next && S.next.key; pickNext();
-    if ((S.next && S.next.key) !== before) renderAll();
+    bindParts(); if (rqSig() !== rqSigLast) refreshParts();
+    const before = S.next && S.next.key + S.next.time; pickNext();
+    if ((S.next && S.next.key + S.next.time) !== before) renderAll();
   }, 1500);
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && open && !$('dlg').open) hide(); });
 })();

@@ -6,16 +6,17 @@ const $ = id => document.getElementById(id);
 const LS = 'frcTracker.v1', TKEY = 'frcTracker.teams.v1';
 // Team invite link: #setup=<code> saves the keys in this browser, then clears the address bar.
 try { const m = /[#&]setup=([A-Za-z0-9_-]+)/.exec(location.hash); if (m) { const d = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g,'+').replace(/_/g,'/'))))); const o = Object.assign(JSON.parse(localStorage.getItem(LS) || '{}'), d); localStorage.setItem(LS, JSON.stringify(o)); history.replaceState(null, '', location.pathname + location.search); } } catch (e) {}
-let cfg = Object.assign({ key:'', event:'', team:'', stream:'', greenlight:'', nexus:'', poll:30, alert:2, demo:false, demoEvent:'', demoReal:true, speed:10, start:1, theme:'pblack', style:'classic', layout:'side', size:'large', text:'M' }, JSON.parse(localStorage.getItem(LS) || '{}'));
+let cfg = Object.assign({ key:'', event:'', team:'', stream:'', greenlight:'', nexus:'', frcUser:'', frcTok:'', poll:30, alert:2, demo:false, demoEvent:'', demoReal:true, speed:10, start:1, theme:'pblack', style:'classic', layout:'side', size:'large', text:'M' }, JSON.parse(localStorage.getItem(LS) || '{}'));
 // family links are never given the team's API keys: drop any this browser still holds, and read TBA and Nexus through our server
 const famSession = () => { try { const s = JSON.parse(localStorage.getItem('frcTeam.session.v1')); return s && s.kind === 'family' ? s : null; } catch { return null; } };
 (() => {
   if (!famSession() || localStorage.getItem('remSbx.v1') != null) return;   // the guided demo puts the real settings back by itself
   const real = v => !!v && v !== 'via-server';
-  const holds = o => !!o && (real(o.key) || real(o.nexus) || !!o.tpw);
+  const holds = o => !!o && (real(o.key) || real(o.nexus) || !!o.tpw || !!o.frcTok);
   let changed = false;
   for (const f of ['key', 'nexus']) if (real(cfg[f])) { cfg[f] = 'via-server'; changed = true; }
   if (cfg.tpw) { cfg.tpw = ''; changed = true; }
+  if (cfg.frcTok || cfg.frcUser) { cfg.frcTok = cfg.frcUser = ''; changed = true; }
   try {
     if (changed) localStorage.setItem(LS, JSON.stringify(cfg));
     // older copies of the shared settings: the sync state, its backup and the undo list
@@ -33,7 +34,7 @@ window.fetch = function (u, o) {
   return s ? netFetch.call(window, '/api/proxy/' + (m[1].startsWith('frc') ? 'nexus' : 'tba') + m[2], { headers:{ authorization:'Bearer ' + s.sid } }) : netFetch.apply(window, arguments);
 };
 let timer = null, lastMatches = [], eventInfo = null;
-const demo = { matches:null, step:0, team:null, to:null, webcasts:[], vidKey:null, api:null, ytUrl:'' };
+const demo = { matches:null, step:0, team:null, to:null, webcasts:[], vidKey:null, api:null, ytUrl:'', pm:[], want:null };
 // Schedule clock for the staffing/drive/pit boards. In demo mode the match countdowns use a fake 7-minute pace, but these boards use the replayed event's REAL schedule times, with "now" = the real time of the match the demo is on.
 const realDemo = () => cfg.demo && cfg.demoReal !== false;
 const whenSched = m => (realDemo() && m.time) ? m.time : when(m);
@@ -42,9 +43,10 @@ const NOWMS = () => (realDemo() && demo.vT) ? demo.vT * 1000 + (Date.now() - dem
 const schedNow = () => NOWMS() / 1000;
 const curTeam = () => (cfg.demo && demo.team) || cfg.team;
 // multi-monitor: each window can be told which monitor it is. Layout, stream size, text size and checklist size are then kept per screen.
-const PER = ['layout', 'size', 'text', 'ck'], SCRKEY = 'frcTracker.screen.v1', SCRSZ = 'frcTracker.screens.v1';
+const PER = ['layout', 'size', 'text', 'ck', 'idle'], SCRKEY = 'frcTracker.screen.v1', SCRSZ = 'frcTracker.screens.v1';
+const MAXSCR = 6;   // most monitors one computer can be set up for
 let SCR = 0;
-try { const q = new URLSearchParams(location.search).get('screen'); if (q !== null) sessionStorage.setItem(SCRKEY, String(Math.max(0, Math.min(4, +q || 0)))); SCR = +sessionStorage.getItem(SCRKEY) || 0; } catch {}
+try { const q = new URLSearchParams(location.search).get('screen'); if (q !== null) sessionStorage.setItem(SCRKEY, String(Math.max(0, Math.min(MAXSCR, +q || 0)))); SCR = +sessionStorage.getItem(SCRKEY) || 0; } catch {}
 const scrOverlay = () => { const o = SCR && cfg.scr && cfg.scr[SCR]; if (o) PER.forEach(k => { if (o[k] != null) cfg[k] = o[k]; }); };
 const persist = () => { try {
   let out = cfg;
@@ -99,13 +101,14 @@ const CUST_G = ['Your themes|Custom colors, saved on this device only', []]; THE
 const THEMES = THEME_GROUPS.flatMap(g => g[1]);
 const LIGHT_NATIVE = ['first', 'paper', 'win95', 'candy', 'wood', 'ri3d'];
 const hexOk = v => /^#[0-9a-f]{6}$/i.test(v || '');
+const escH = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));   // HTML + attribute-safe
 const inkOn = hex => { const n = parseInt(hex.slice(1), 16), c = [n >> 16, n >> 8 & 255, n & 255].map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2] > .42 ? '#111111' : '#ffffff'; };
 function applyTeamColors() {
   const c1 = hexOk(cfg.tc1) ? cfg.tc1 : '#6234b8', c2 = hexOk(cfg.tc2) ? cfg.tc2 : '#ffc72c', st = document.body.style;
   st.setProperty('--tc1', c1); st.setProperty('--tc2', c2); st.setProperty('--tc1t', inkOn(c1)); st.setProperty('--tc2t', inkOn(c2));
   if ($('sTc1')) { $('sTc1').value = c1; $('sTc2').value = c2; }
 }
-// Custom themes: made in the Look menu, kept in this browser only. They reuse the normal theme variables (body[data-theme="custom"] + inline --vars)
+// Custom themes: made in the Appearance menu, kept in this browser only. They reuse the normal theme variables (body[data-theme="custom"] + inline --vars)
 const CUST_MAX = 12, CUST_LS = 'rem_custom_themes', CUST_VARS = ['--bg','--panel','--line','--text','--mute','--red','--blue','--accent','--accent-text','--head-bg','--head-text','--btn-bg','--btn-text','--field'];
 const CUST_DEF = { dark:{ bg:'#121212', panel:'#1e1e1e', text:'#f2f2f2', accent:'#3ea6ff', red:'#e5484d', blue:'#3f7df0' }, light:{ bg:'#f4f4f5', panel:'#ffffff', text:'#1a1a1d', accent:'#2563eb', red:'#d92d2d', blue:'#1f5fd1' } };
 const cRgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255]; };
@@ -168,27 +171,29 @@ let layTab = 'match';
 const layList = t => t === 'match' ? (isPort() ? PLAYOUTS : LAYOUTS) : TABLAY[t];
 const layGet = t => { if (t === 'match') return cfg.layout; const v = cfg.layouts && cfg.layouts[t], l = TABLAY[t]; return l && l.some(o => o[0] === v) ? v : l ? l[0][0] : ''; };
 const layOff = t => t === 'match' ? false : !TABLAY[t] || (t === 'fan' ? matchMedia('(max-width:820px), (orientation:portrait)').matches : t === 'pit' ? innerWidth <= 820 : innerWidth <= 700);   // phones ignore these
-function layPut(t, v) { if (t === 'match') cfg.layout = v; else { cfg.layouts = Object.assign({}, cfg.layouts, { [t]: v }); } persist(); applyLook(); }
-function layStep(t) { t = layKey(t); const l = layList(t); if (!l || layOff(t)) return; const i = l.findIndex(o => o[0] === layGet(t)); layPut(t, l[(i + 1) % l.length][0]); }
+function layPut(t, v) { if (window.leSaved?.(t)) { if (v === 'custom') return leUse(t, true); if (leSaved(t) === 'on') leUse(t, false); if (v === 'theme') return; } if (t === 'match') cfg.layout = v; else { cfg.layouts = Object.assign({}, cfg.layouts, { [t]: v }); } persist(); applyLook(); }
+function layStep(t) { t = layKey(t); const l = layList(t); if (!l || layOff(t)) return; if (window.leSaved?.(t) === 'on') return layPut(t, layGet(t)); const i = l.findIndex(o => o[0] === layGet(t)); layPut(t, l[(i + 1) % l.length][0]); }
 function layUI() {
   const t = layKey(layTab), l = layList(t), g = $('layGrp'), s = $('sLayout'), off = !l || layOff(t);
   g.hidden = off; $('layLab').textContent = SDLAB[t] ? 'Layout: ' + SDLAB[t] + ' section' : 'Layout';
   if (!off) {
-    const k = t + (t === 'match' ? isPort() : ''); if (s.dataset.k !== k) { fillSel('sLayout', l); s.dataset.k = k; }
-    const sk = t === 'match' && !!SKINS[cfg.theme];   // skinned themes pick the Match Tracker layout themselves
-    s.value = t === 'match' ? (document.body.dataset.layout || cfg.layout) : layGet(t); s.disabled = sk; s.hidden = sk; s.previousElementSibling.hidden = sk;
+    const sk = t === 'match' && !!SKINS[cfg.theme], cu = window.leSaved?.(t) || '';   // a saved custom layout is one more choice in the list
+    const k = t + (t === 'match' ? isPort() : '') + (cu ? sk ? 'cs' : 'c' : ''); if (s.dataset.k !== k) { fillSel('sLayout', cu ? [['custom', 'My custom layout']].concat(sk ? [['theme', "The theme's own layout"]] : l) : l); s.dataset.k = k; }   // skinned themes pick the Match Tracker layout themselves
+    s.value = t === 'match' ? (document.body.dataset.layout || cfg.layout) : layGet(t); if (cu === 'on') s.value = 'custom'; else if (cu && sk) s.value = 'theme'; const no = sk && !cu; s.disabled = no; s.hidden = no; s.previousElementSibling.hidden = no;
   }
   const f = $('sFan'); if (f) { const fo = layOff('fan') || !(window.fanIsOpen && window.fanIsOpen()); $('fanLayRow').hidden = fo; if (!fo) { if (!f.options.length) fillSel('sFan', TABLAY.fan); f.value = layGet('fan'); } }
+  window.leUI?.();
 }
 const isPort = () => { const o = SCR && cfg.scr && cfg.scr[SCR] && cfg.scr[SCR].orient; return o === 'port' ? true : o === 'land' ? false : innerHeight > innerWidth * 1.05; };
 const SIZES   = [['full','Full video', 14, .89], ['max','Max', 22, .84], ['large','Large', 28, .78], ['medium','Medium', 34, .72], ['small','Small', 42, .64]];
+const IDLES   = [['field','The stream'], ['ours','Our matches'], ['rank','Rankings'], ['opp','Our next opponents'], ['rotate','All of them, in turns']];   // what the video box shows while our team is not up
 const CKS     = [['fit','Auto width', 0], ['S','Small', 4.2], ['M','Medium', 5.4], ['L','Large', 6.8], ['XL','X-Large', 8.4]];
 const TEXTS   = [['S','Small', .78], ['M','Medium', .9], ['L','Large', 1], ['XL','X-Large', 1.12]];
 const fillSel = (id, list) => { $(id).innerHTML = list.map(o => `<option value="${o[0]}">${o[1]}</option>`).join(''); };
-$('sTheme').innerHTML = THEMES.map(t => `<option value="${t[0]}">${t[1]}</option>`).join('');   // holds the value; the visible picker is the coloured list below
+$('sTheme').innerHTML = THEMES.map(t => `<option value="${escH(t[0])}">${escH(t[1])}</option>`).join('');   // holds the value; the visible picker is the coloured list below
 const themeName = (t, grp) => {
   if (grp === undefined) grp = THEME_GROUPS.findIndex(g => g[1].includes(t));
-  const esc = x => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const esc = escH;
   const parts = t[2].map(p => p[2] === 'hz'   // hazard tape: every other letter swaps black and yellow
     ? (n => '<span class="hz">' + [...p[0]].map(c => c === ' ' ? '<b class="sp">&nbsp;</b>' : '<b' + (n++ % 2 ? ' class="y"' : '') + '>' + esc(c) + '</b>').join('') + '</span>')(0)
     : `<span${p[2] ? ` class="${p[2]}"` : ''}${p[1] ? ` style="color:${p[1]}"` : ''}>${esc(p[0])}</span>`).join('');
@@ -288,7 +293,7 @@ $('stList').addEventListener('mouseover', e => { const b = e.target.closest('.th
 $('stList').addEventListener('mouseleave', stRestore);
 new MutationObserver(() => { if ($('stList').hidden) stRestore(); }).observe($('stList'), { attributes:true, attributeFilter:['hidden'] });
 $('stList').onclick = e => { const b = e.target.closest('.thopt'); if (!b) return; e.stopPropagation(); clearTimeout(stHov); stPrev = null; $('stList').hidden = true; $('sStyle').value = b.dataset.s; $('sStyle').dispatchEvent(new Event('change')); };
-fillSel('sStyle', STYLES); fillSel('sLayout', LAYOUTS); fillSel('sSize', SIZES); fillSel('sText', TEXTS); fillSel('sCk', CKS);
+fillSel('sStyle', STYLES); fillSel('sLayout', LAYOUTS); fillSel('sSize', SIZES); fillSel('sText', TEXTS); fillSel('sCk', CKS); fillSel('sIdle', IDLES);
 
 // fit the next-match / on-the-field cards: choose the largest font size whose content still fits the card
 const FITCARDS = ['nextCard', 'curCard'];
@@ -297,18 +302,22 @@ function fitCard(card) {
   const cs = getComputedStyle(card);
   const aw = card.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   const ah = card.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-  if (aw <= 0 || ah <= 0) return;
+  if (aw <= 0 || ah <= 0 || !inner.clientWidth) return;
+  const shape = card.dataset.les || '', kids = /^w/.test(shape) ? [...inner.children] : [];   // side by side columns (custom layouts): every piece has to fit its own column
   // the Text size option still applies: X-Large fills the card, smaller sizes leave some breathing room
   const ts = parseFloat(document.body.style.getPropertyValue('--ts')) || .9, sc = Math.min(1, ts / 1.12);
-  const key = aw + 'x' + ah + '|' + ts + '|' + document.body.dataset.theme + document.body.dataset.style + '|' + inner.innerHTML;
+  const key = aw + 'x' + ah + '|' + ts + (window.leOn?.('match') ? 'c' : '') + '|' + document.body.dataset.theme + document.body.dataset.style + shape + '|' + inner.innerHTML;
   if (card._fk === key) return;                       // nothing changed since the last fit: skip all the measuring
-  const fits = v => { card.style.setProperty('--fs', v + 'px'); return inner.scrollHeight <= ah + .5 && inner.scrollWidth <= inner.clientWidth + .5; };
+  const fits = v => { card.style.setProperty('--fs', v + 'px'); return inner.scrollHeight <= ah + .5 && inner.scrollWidth <= inner.clientWidth + .5 && kids.every(c => c.scrollWidth <= c.clientWidth + 1); };
   let lo = 8, hi = 140, raw = card._fr;
   // fast path (countdowns ticking, small text changes): the last size still fits and a slightly bigger one doesn't, so keep it
   if (raw && card._fs === aw + 'x' + ah && fits(raw) && !fits(Math.min(140, raw * 1.01))) lo = raw;
   else for (let i = 0; i < 10; i++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; }
   card._fr = lo; card._fs = aw + 'x' + ah;
-  card.style.setProperty('--fs', (lo * sc).toFixed(2) + 'px');
+  let fs = lo * sc; const small = !!window.leOn?.('match') && lo < 11;   // a small box in a custom layout: readable text that scrolls instead of tiny text
+  if (window.leOn?.('match')) fs = small ? 11 : Math.max(fs, Math.min(lo, 14));
+  card.toggleAttribute('data-lescr', small);
+  card.style.setProperty('--fs', fs.toFixed(2) + 'px');
   card._fk = key;
 }
 // team rows: shrink the whole teams card a little if any number/name would run past its cell (long numbers, the star, narrow layouts)
@@ -326,6 +335,7 @@ let fitQueued = false;
 // Keep the video box at 16:9 (no black bars, nothing on top of it). When that leaves a useful strip next to it, the teams bar moves there.
 function fitStage() {
   const b = document.body, m = $('main'), lay = b.dataset.layout, tc = $('teamsCard');
+  if (window.leOn?.('match')) { b.classList.toggle('fitband', leWide()); b.classList.remove('fitcol'); fitAll(); return; }   // a custom layout places the boxes itself
   let band = false, col = false;
   if (['side', 'sideleft', 'bottom', 'top'].includes(lay) && innerWidth > 820) {
     const cs = getComputedStyle(m), gap = parseFloat(cs.columnGap) || 0;
@@ -369,12 +379,14 @@ function ckScale() {
   const b = document.body, o = CKS.find(x => x[0] === cfg.ck) || CKS[0];
   // width: Auto keeps the CSS default; the other options are fixed widths. Width never depends on how many boxes there are.
   if (o[2]) b.style.setProperty('--bs', Math.max(56, Math.min(innerWidth * o[2] / 100, innerWidth * .12)).toFixed(1) + 'px'); else b.style.removeProperty('--bs');
+  const own = !!window.leOn?.('match');   // in a custom layout the box can be wide: start from full-size boxes
   // height: boxes use the free column height, within limits (never shorter than half their width, never taller than square)
   const bs = parseFloat(getComputedStyle(b).getPropertyValue('--bs')) || 90;
   const n = Math.max(1, document.querySelectorAll('#chk [data-k="item"]').length), fixN = document.querySelectorAll('#chk [data-k="iss"]').length;
   const H = innerHeight - (b.classList.contains('autohide') ? 0 : parseFloat(getComputedStyle(b).getPropertyValue('--hh')) || 46) - 16;
   const FR = .6;                                  // fix-list rows are this fraction of a checklist box
   let h = (H - 140) / (n + (Math.max(2, fixN) + 1) * FR);
+  if (own) h = bs;
   h = Math.max(bs * .5, Math.min(h, bs));
   b.style.setProperty('--bh', h.toFixed(1) + 'px'); b.style.setProperty('--fh', (h * FR).toFixed(1) + 'px');
   // the estimate above can be off (fix list length, labels): if the boxes still don't fit, shrink them until they do, so none is hidden
@@ -382,7 +394,7 @@ function ckScale() {
   requestAnimationFrame(() => {   // binary search for the biggest box height where the checklist and the fix list both fit (same result every time)
     const set = v => { b.style.setProperty('--bh', v.toFixed(1) + 'px'); b.style.setProperty('--fh', (v * FR).toFixed(1) + 'px'); };
     const fit = () => [...document.querySelectorAll('#chk .ckgrid')].every(g => !g.clientHeight || g.scrollHeight <= g.clientHeight + 2);
-    let hi = Math.max(bs * .5, Math.min((H - 140) / (n + (Math.max(2, fixN) + 1) * FR), bs)), lo = bs * .25;
+    let hi = own ? bs : Math.max(bs * .5, Math.min((H - 140) / (n + (Math.max(2, fixN) + 1) * FR), bs)), lo = bs * .25;
     set(hi); if (fit()) return;
     for (let i = 0; i < 8; i++) { const m = (lo + hi) / 2; set(m); if (fit()) lo = m; else hi = m; }
     set(lo);
@@ -411,11 +423,12 @@ function applyLook() {
   if (cfg.theme === 'firstdark') { cfg.theme = 'first'; if (!cfg.mode) cfg.mode = 'dark'; }
   if (['purple', 'pblackgold', 'dark'].includes(cfg.theme)) cfg.theme = 'pblack';   // removed themes
   cfg.theme = custGet(cfg.theme) ? cfg.theme : ok(THEMES, cfg.theme, 'pblack'); cfg.style = ok(STYLES, ({ rule:'blocks', neon:'outline', soft:'classic' })[cfg.style] || cfg.style, 'classic');
-  cfg.layout = ok(LAYOUTS.concat(PLAYOUTS), cfg.layout, 'side'); cfg.size = ok(SIZES, cfg.size, 'large'); cfg.text = ok(TEXTS, cfg.text, 'M'); cfg.ck = ok(CKS, cfg.ck, 'fit'); if (cfg.words !== 'long') cfg.words = 'short'; $('sWords').value = cfg.words;
+  cfg.layout = ok(LAYOUTS.concat(PLAYOUTS), cfg.layout, 'side'); cfg.size = ok(SIZES, cfg.size, 'large'); cfg.text = ok(TEXTS, cfg.text, 'M'); cfg.ck = ok(CKS, cfg.ck, 'fit'); cfg.idle = ok(IDLES, cfg.idle, 'field'); $('sIdle').value = cfg.idle; if (cfg.words !== 'long') cfg.words = 'short'; $('sWords').value = cfg.words; if (cfg.barHide !== 'all' && cfg.barHide !== 'none') cfg.barHide = 'match'; $('sBar').value = cfg.barHide; if (cfg.help !== 'off') cfg.help = 'on'; $('sHelp').value = cfg.help; document.body.classList.toggle('nohelp', cfg.help === 'off');
   const b = document.body;
   const sk = SKINS[cfg.theme], port = isPort(); let lay = sk ? sk[1] : cfg.layout;
   if (port && !/^tall/.test(lay)) lay = (lay === 'top' || lay === 'sideleft') ? 'tallrev' : 'tall';
   else if (!port && /^tall/.test(lay)) lay = 'side';
+  if (window.leOn?.('match')) lay = 'side';
   b.dataset.orient = port ? 'port' : 'land';
   Object.keys(TABLAY).forEach(t => { const v = layGet(t); if (t === 'pit') { const h = document.getElementById('pitHost'); if (h && h.dataset.lay !== v) { h.dataset.lay = v; requestAnimationFrame(() => dispatchEvent(new Event('resize'))); } } else b.setAttribute('data-lay-' + t, v); });
   layUI();
@@ -424,14 +437,16 @@ function applyLook() {
   b.style.setProperty('--split', sz[2]); b.style.setProperty('--f', sz[3]);
   b.style.setProperty('--ts', TEXTS.find(o => o[0] === cfg.text)[2]);
   fitStage();
-  $('sTheme').value = cfg.theme; { const t = THEMES.find(o => o[0] === cfg.theme); if (t) { $('thBtn').innerHTML = themeName(t) + '<i>&#9662;</i>'; $('thList').querySelectorAll('.thopt').forEach(b => b.classList.toggle('on', b.dataset.t === cfg.theme)); } } $('sStyle').value = cfg.style; { const fs = FORCED_STYLE[cfg.theme]; $('stBtn').innerHTML = styleName(fs ? fs[0] : cfg.style) + '<i>&#9662;</i>'; $('stBtn').disabled = !!fs; $('stPick').hidden = !!fs; $('stPick').previousElementSibling.hidden = !!fs; if (fs) $('stList').hidden = true; } $('stList').querySelectorAll('.thopt').forEach(b => b.classList.toggle('on', b.dataset.s === cfg.style)); if (layTab === 'match') { $('sLayout').value = lay; $('sLayout').disabled = !!sk; $('sLayout').hidden = !!sk; $('sLayout').previousElementSibling.hidden = !!sk; } $('sSize').value = cfg.size; $('sText').value = cfg.text; $('sCk').value = cfg.ck;
+  $('sTheme').value = cfg.theme; { const t = THEMES.find(o => o[0] === cfg.theme); if (t) { $('thBtn').innerHTML = themeName(t) + '<i>&#9662;</i>'; $('thList').querySelectorAll('.thopt').forEach(b => b.classList.toggle('on', b.dataset.t === cfg.theme)); } } $('sStyle').value = cfg.style; { const fs = FORCED_STYLE[cfg.theme]; $('stBtn').innerHTML = styleName(fs ? fs[0] : cfg.style) + '<i>&#9662;</i>'; $('stBtn').disabled = !!fs; $('stPick').hidden = !!fs; $('stPick').previousElementSibling.hidden = !!fs; if (fs) $('stList').hidden = true; } $('stList').querySelectorAll('.thopt').forEach(b => b.classList.toggle('on', b.dataset.s === cfg.style)); if (layTab === 'match') layUI(); $('sSize').value = cfg.size; $('sText').value = cfg.text; $('sCk').value = cfg.ck;
   palSync(); scrUI(); ckScale(); applyFeatures(); fitAll();
   if (typeof render === 'function' && lastMatches && lastMatches.length) try { render(); } catch {}
   if (window.pitSync) pitSync();
 }
-for (const [id, key] of [['sTheme','theme'], ['sStyle','style'], ['sSize','size'], ['sText','text'], ['sCk','ck'], ['sWords','words']])
+for (const [id, key] of [['sTheme','theme'], ['sStyle','style'], ['sSize','size'], ['sText','text'], ['sCk','ck'], ['sWords','words'], ['sIdle','idle']])
   $(id).onchange = e => { cfg[key] = e.target.value; persist(); applyLook(); e.target.blur(); };
 ['sTc1', 'sTc2'].forEach(id => { $(id).oninput = e => { cfg[id === 'sTc1' ? 'tc1' : 'tc2'] = e.target.value; applyTeamColors(); }; $(id).onchange = () => { persist(); applyLook(); }; });
+$('sHelp').onchange = e => { cfg.help = e.target.value; persist(); document.body.classList.toggle('nohelp', cfg.help === 'off'); e.target.blur(); };
+$('sBar').onchange = e => { cfg.barHide = e.target.value; persist(); barFS(); barAuto(document.body.dataset.view || 'match'); syncHH(); showHdr(); hideHdrSoon(1500); e.target.blur(); };
 $('sMode').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; cfg.mode = b.dataset.m; persist(); applyLook(); };
 $('sLayout').onchange = e => { layPut(layKey(layTab), e.target.value); e.target.blur(); };
 $('sFan').onchange = e => { layPut('fan', e.target.value); e.target.blur(); };
@@ -448,13 +463,17 @@ function syncHH() {
   b.style.setProperty('--hh', hid ? '0px' : h + 'px');
   b.style.setProperty('--toolbar-h', hid && !b.classList.contains('showhdr') ? '0px' : h + 'px');
 }
-document.addEventListener('fullscreenchange', () => { document.body.classList.toggle('fs', !!document.fullscreenElement); syncHH(); });
+// Hide top bar (Appearance menu, saved on this computer): 'match' = Match Tracker and Showcase, 'all' = every tab, 'none' = never, not even in fullscreen.
+const barMain = v => v === 'match' || v === 'show';
+function barFS() { document.body.classList.toggle('fs', !!document.fullscreenElement && cfg.barHide !== 'none'); }
+function barAuto(v) { document.body.classList.toggle('autohide', cfg.barHide !== 'none' && (cfg.barHide === 'all' || barMain(v)) && !isPhone()); }   // phones keep the bar: there's no mouse to bring it back
+document.addEventListener('fullscreenchange', () => { barFS(); syncHH(); });
 new ResizeObserver(syncHH).observe(hdr);
 
 // Auto-hide (fullscreen and Match Tracker tab): touch the top edge or the little handle to bring the bar back.
 let hdrTimer;
 // (a button that was only clicked keeps focus; only keyboard focus should hold the bar open)
-const hdrHeld = () => hdr.matches(':hover') || (hdr.contains(document.activeElement) && document.activeElement.matches(':focus-visible')) || !$('lookMenu').hidden || ($('dlg') && $('dlg').open);
+const hdrHeld = () => hdr.matches(':hover') || (hdr.contains(document.activeElement) && document.activeElement.matches(':focus-visible')) || !$('lookMenu').hidden || !$('acctMenu').hidden || !$('helpMenu').hidden || !$('demoMenu').hidden || ($('dlg') && $('dlg').open);
 function showHdr() { clearTimeout(hdrTimer); if (!document.body.classList.contains('showhdr')) { document.body.classList.add('showhdr'); syncHH(); } }
 function hideHdrSoon(ms = 150) {
   clearTimeout(hdrTimer);
@@ -473,14 +492,14 @@ hdr.addEventListener('focusin', showHdr);
 hdr.addEventListener('focusout', () => hideHdrSoon());
 document.addEventListener('mousemove', e => {
   if (!zoneOn()) return;
-  const y = e.clientY, shown = document.body.classList.contains('showhdr'), hh = hdr.offsetHeight || 46, zh = $('hdrZone').offsetHeight || 100;
+  const y = e.clientY, shown = document.body.classList.contains('showhdr'), hh = hdr.offsetHeight || 46, zh = barMain(document.body.dataset.view || 'match') ? $('hdrZone').offsetHeight || 100 : 6;   // other tabs have their own controls near the top, so only the very edge brings the bar back
   if (y <= 4) { hdrDismissed = false; showHdr(); }
   else if (!shown) { if (y <= zh && !hdrDismissed && !hdrHeld()) showHdr(); }
   else if (y > hh + 24 && !hdrHeld()) { hdrDismissed = true; hideHdrSoon(60); }
   else if (y <= hh + 24) clearTimeout(hdrTimer);
 });
 
-// Look menu
+// Appearance menu
 function closeLook() { $('thList').hidden = true; $('stList').hidden = true; $('lookMenu').hidden = true; $('btnLook').setAttribute('aria-expanded', 'false'); }
 $('btnLook').onclick = e => { e.stopPropagation(); const open = $('lookMenu').hidden; $('lookMenu').hidden = !open; $('btnLook').setAttribute('aria-expanded', String(open)); if (open) showHdr(); else hideHdrSoon(); };
 document.addEventListener('click', e => { if (!$('lookMenu').hidden && !e.target.closest('.menuwrap')) { closeLook(); hideHdrSoon(); } });
@@ -497,7 +516,7 @@ function syncViewTabs() {
   document.querySelectorAll('.ctx-match').forEach(e => { e.hidden = cur !== 'match'; });
   document.querySelectorAll('.ctx-bat').forEach(e => { e.hidden = cur !== 'bat'; });
   document.querySelectorAll('.ctx-scout').forEach(e => { e.hidden = cur !== 'scout'; });
-  document.body.classList.toggle('autohide', (cur === 'match' || cur === 'show') && !isPhone());   // phones keep the bar: there's no mouse to bring it back
+  barAuto(cur);
   if (document.body.dataset.view !== cur) document.body.dataset.view = cur;   // lets the covered match screen stop drawing (see CSS)
   layTab = cur; layUI(); closeLook(); syncHH();
 }
@@ -506,10 +525,11 @@ const FEATURES = [
   ['pit', 'Pit Map', 'Map of the pits with every team, from Nexus or a layout you draw.'],
   ['scout', 'Data', 'Team stats, picks and alliance summaries.'],
   ['bat', 'Batteries', 'Battery log, charge tracking and the battery line on the Match Tracker.'],
-  ['chk', 'Pit Tasks', 'Pit tasks tab (checklist, fix list, reminders) and the checklist column on the Match Tracker.'],
+  ['chk', 'Checklists', 'Checklists tab (checklist, fix list, reminders) and the checklist column on the Match Tracker.'],
   ['drive', 'Schedule', 'Who drives each match, pit crew, scouting, and the drive team lines on the Match Tracker.'],
   ['bot', 'Robot Stats', 'Your robot\'s spec sheet for scouts, judges and visitors. Fill it in once and it\'s shared with your team.'],
   ['show', 'Showcase', 'Full-screen slideshow about your team for visitors and judges.'],
+  ['prac', 'Practice view', 'On practice day the Match Tracker shows your practice matches, inspection status and things to test. It goes back to normal when qualification matches start.'],
   ['alerts', 'Queue alerts', 'Flashing edge lights and "head to queue" warnings.'],
   ['cheer', 'Celebrations', 'A burst of confetti on the Match Tracker when your team wins a match.'],
   ['bump', 'Bumper swap notice', 'Shows "Swap bumpers to RED/BLUE" on the Match Tracker when your alliance color changes from your last match.'],
@@ -517,7 +537,7 @@ const FEATURES = [
   ['sound', 'Queue chime', 'Plays a short chime when it is time to head to queue. Off unless you turn it on. Click the page once so the browser allows sound.']
 ];
 const OFF_BY_DEFAULT = ['sound', 'attract'];
-const feat = k => (OFF_BY_DEFAULT.includes(k) ? !!(cfg.features && cfg.features[k] === true) : !(cfg.features && cfg.features[k] === false)) && true;   // the robot sheet is 5842's own robot
+const feat = k => !window.featBlocked?.(k) && (OFF_BY_DEFAULT.includes(k) ? !!(cfg.features && cfg.features[k] === true) : !(cfg.features && cfg.features[k] === false)) && true;   // the robot sheet is 5842's own robot
 function applyFeatures() {
   document.querySelectorAll('#viewTabs [data-view]').forEach(t => { const k = t.dataset.view; if (k !== 'match') t.hidden = !feat(k) || (k === 'team' && !window.teamTabOn?.()) || (k === 'admin' && !window.admTabOn?.()); });
   const b = document.body;
@@ -530,7 +550,7 @@ function applyFeatures() {
     L.innerHTML = FEATURES.map(([k, n, d]) => `<label class="feat"><div><b>${n}</b><span>${d}</span></div><span class="sw"><input type="checkbox" data-f="${k}"><i></i></span></label>`).join('');
     L.addEventListener('change', e => { const k = e.target.dataset.f; if (!k) return; cfg.features = Object.assign({}, cfg.features, { [k]:e.target.checked }); persist(); applyLook(); });
   }
-  if (L) L.querySelectorAll('input[data-f]').forEach(i => { i.checked = feat(i.dataset.f); i.disabled = false; i.closest('.feat').classList.remove('dis'); });
+  if (L) L.querySelectorAll('input[data-f]').forEach(i => { const off = !!window.featBlocked?.(i.dataset.f), r = i.closest('.feat'); i.checked = feat(i.dataset.f); i.disabled = off; r.classList.toggle('dis', off); r.querySelector('div span').textContent = off ? 'Turned off for the whole team by an admin.' : FEATURES.find(f => f[0] === i.dataset.f)[2]; });
 }
 // To add a tab: put a <button data-view="name"> in #viewTabs and register what it does here.
 const VIEWS = {
@@ -584,6 +604,7 @@ document.addEventListener('keydown', e => {
   else if (k === 'n') demoSkip(1);
   else if (k === 'p') demoSkip(-1);
   else if (k === 'q') toggleStatus();
+  else if (k === 'e') { if (window.pitIsOpen?.()) window.pitToggleMode?.(); }
   else if (k === '[') { const i = SIZES.findIndex(o => o[0] === cfg.size); if (i > 0) { cfg.size = SIZES[i-1][0]; persist(); applyLook(); } }
   else if (k === ']') { const i = SIZES.findIndex(o => o[0] === cfg.size); if (i < SIZES.length-1) { cfg.size = SIZES[i+1][0]; persist(); applyLook(); } }
   else if (k === '-') { const i = TEXTS.findIndex(o => o[0] === cfg.text); if (i > 0) { cfg.text = TEXTS[i-1][0]; persist(); applyLook(); } }
@@ -657,7 +678,7 @@ const qrSVG = text => { const m = qrMatrix(text); if (!m) return ''; const n = m
 // keyboard shortcuts card (press ? or H)
 function showKeys() {
   const K = [['Q', 'Mark us as queued (or back at the pit)'], ['N / P', 'Next / previous match (demo mode)'], ['F', 'Fullscreen'], ['G', 'Open Green Light'],
-    ['M', 'Pit Map', 'pit'], ['C', 'Data', 'scout'], ['D', 'Schedule', 'drive'], ['R', 'Robot Stats', 'bot'], ['W', 'Showcase', 'show'], ['V', 'Family view (TVs and phones)'], ['U', 'Team Hub (pit screen, who is online, history)', 'team'],
+    ['M', 'Pit Map', 'pit'], ['C', 'Data', 'scout'], ['D', 'Schedule', 'drive'], ['R', 'Robot Stats', 'bot'], ['W', 'Showcase', 'show'], ['V', 'Family view (TVs and phones)'], ['U', 'Team Hub (who is online, members, history)', 'team'],
     ['T', 'Next theme'], ['K', 'Dark / light mode'], ['S', 'Next style'], ['L', 'Next layout'], ['[ ]', 'Smaller / bigger stream'], ['- +', 'Smaller / bigger text'], ['? or H', 'This list']]
     .filter(x => !x[2] || (feat(x[2]) && (x[2] !== 'team' || window.teamTabOn?.())));
   $('keysList').innerHTML = K.map(([k, t]) => `<kbd>${k}</kbd><span>${t}</span>`).join('');
@@ -675,16 +696,17 @@ const KEYMAP = {
   r:{ d:'Open or close Robot Stats.', ft:'bot' },
   u:{ d:'Open or close the Team Hub. Hosted site, signed in as a team member only.', ft:'team' },
   v:{ d:'Show or hide Family view (for TVs and phones).' },
-  t:{ d:'Next theme.' }, s:{ d:'Next style.' }, l:{ d:'Next layout for the tab you are on (Match Tracker, Data, Pit Map, Schedule, Pit Tasks, Batteries, Robot Stats), or for Family view while it is open. Not on phones.' }, k:{ d:'Switch between dark and light mode.' },
+  t:{ d:'Next theme.' }, s:{ d:'Next style.' }, l:{ d:'Next layout for the tab you are on (Match Tracker, Data, Pit Map, Schedule, Checklists, Batteries, Robot Stats), or for Family view while it is open. Not on phones.' }, k:{ d:'Switch between dark and light mode.' },
   n:{ d:'Next demo match. Demo mode only, and only on the pit screen (a screen following the pit cannot move it).' },
   p:{ d:'Previous demo match. Demo mode only, and only on the pit screen.' },
+  e:{ d:'Pit Map only: switch between Scouting and Part requests.', ft:'pit' },
   q:{ d:'Mark us as queued, or back at the pit. Does nothing during a match.' },
   '[':{ d:'Smaller stream.' }, ']':{ d:'Bigger stream.' },
   '-':{ d:'Smaller text.' }, '=':{ d:'Bigger text (the + key).' },
   h:{ d:'Show the shortcut list.' },
   z:{ d:'With Ctrl: undo the last change on the Schedule board (Pit, Scouting, People). Add Shift to redo.', v:1 }, y:{ d:'With Ctrl: redo on the Schedule board.', v:1 },
   '/':{ d:'Show the shortcut list when pressed with Shift (the ? key).' },
-  Escape:{ d:'Close the open menu or editor: theme lists, custom theme editor, Look menu, Schedule pick, scouting brush on the staffing board, Pit Map, Data team panel, Family view.', v:1 },
+  Escape:{ d:'Close the open menu or editor: theme lists, custom theme editor, Appearance menu, Schedule pick, scouting brush on the staffing board, Pit Map, Data team panel, Family view.', v:1 },
   ArrowLeft:{ d:'Previous slide. Showcase only.', v:1 }, ArrowRight:{ d:'Next slide. Showcase only.', v:1 },
   ' ':{ d:'Pause or play the slideshow (Showcase). In Data, also opens the focused row.', v:1 },
   Enter:{ d:'Confirm in forms: add checklist items, jump to the next battery field and save, Pit Map find, sign-in, invite links, and open the focused Data row.', v:1 }
@@ -799,16 +821,16 @@ function embedUrl(u) {
   try {
     const url = new URL(u.trim());
     const h = url.hostname.replace('www.', '');
-    if (h === 'youtu.be') return `https://www.youtube.com/embed/${url.pathname.slice(1)}?autoplay=1&mute=1&controls=0&modestbranding=1&iv_load_policy=3&rel=0&disablekb=1&fs=0&playsinline=1&enablejsapi=1&cc_load_policy=0`;
+    if (h === 'youtu.be') return `https://www.youtube.com/embed/${encodeURIComponent(url.pathname.slice(1))}?autoplay=1&mute=1&controls=0&modestbranding=1&iv_load_policy=3&rel=0&disablekb=1&fs=0&playsinline=1&enablejsapi=1&cc_load_policy=0`;
     if (h.endsWith('youtube.com')) {
       const id = url.searchParams.get('v') || (url.pathname.match(/\/(?:live|embed)\/([^/?]+)/) || [])[1];
-      if (id) return `https://www.youtube.com/embed/${id}?autoplay=1&mute=1&controls=0&modestbranding=1&iv_load_policy=3&rel=0&disablekb=1&fs=0&playsinline=1&enablejsapi=1&cc_load_policy=0`;
+      if (id) return `https://www.youtube.com/embed/${encodeURIComponent(id)}?autoplay=1&mute=1&controls=0&modestbranding=1&iv_load_policy=3&rel=0&disablekb=1&fs=0&playsinline=1&enablejsapi=1&cc_load_policy=0`;
     }
     if (h.endsWith('twitch.tv')) {
       const ch = url.pathname.split('/').filter(Boolean)[0];
-      return `https://player.twitch.tv/?channel=${ch}&parent=${location.hostname || 'localhost'}&muted=true&autoplay=true`;
+      return `https://player.twitch.tv/?channel=${encodeURIComponent(ch || '')}&parent=${encodeURIComponent(location.hostname || 'localhost')}&muted=true&autoplay=true`;
     }
-    return u;
+    return /^https?:$/.test(url.protocol) ? url.href : null;
   } catch { return null; }
 }
 // Captions off by default: YouTube can still turn them on from the viewer's own account settings, so switch the module off once it plays
@@ -821,13 +843,18 @@ function noCCFrames() {
 }
 setInterval(noCCFrames, 4000);
 // Sound button for YouTube streams (the player's own controls are switched off)
-{ const sb = document.createElement('button'); sb.id = 'sbtn'; sb.type = 'button'; let muted = true;
+{ const sb = $('sbtn'); let muted = true, quiet = false, cover = false;   // sits in the top bar beside the replay controls; shown whenever a YouTube video is on
+  const SPK = () => '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4z"/>' + (muted ? '<path d="M22 9l-6 6M16 9l6 6"/>' : '<path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>') + '</svg>';
   const send = fn => { const f = $('stream').querySelector('iframe.yt'); if (f && f.contentWindow) f.contentWindow.postMessage(JSON.stringify({ event:'command', func:fn, args:[] }), '*'); };
-  const paintSb = () => { const has = !!$('stream').querySelector('iframe.yt'); sb.hidden = !has; sb.textContent = muted ? '\u{1F507} Unmute' : '\u{1F50A} Mute'; };
+  const paintSb = () => { const has = !quiet && !cover && !!$('stream').querySelector('iframe.yt'); sb.hidden = !has; sb.innerHTML = SPK(); sb.title = muted ? 'Sound is off. Click to unmute the video.' : 'Sound is on. Click to mute the video.'; sb.setAttribute('aria-label', muted ? 'Unmute video' : 'Mute video'); sb.setAttribute('aria-pressed', String(!muted)); };
   sb.onclick = () => { muted = !muted; send(muted ? 'mute' : 'unMute'); paintSb(); };
   window.sbPaint = paintSb;
-  new MutationObserver(() => { if (!sb.isConnected) $('stream').appendChild(sb); muted = true; paintSb(); }).observe($('stream'), { childList:true });
-  $('stream').appendChild(sb); paintSb(); }
+  // the video box is hidden: YouTube keeps running without sound (nothing reloads); other players can't be muted from here, so they are switched off until the box is back
+  const hush = () => { send(quiet || cover || muted ? 'mute' : 'unMute'); const f = $('stream').querySelector('iframe:not([src*="youtube"])'); if (!f) return; if (quiet && !f.dataset.src) { f.dataset.src = f.src; f.src = 'about:blank'; } else if (!quiet && f.dataset.src) { f.src = f.dataset.src; delete f.dataset.src; } };
+  window.sbQuiet = v => { if (quiet === !!v) return; quiet = !!v; hush(); paintSb(); };
+  window.sbCover = v => { if (cover === !!v) return; cover = !!v; hush(); paintSb(); };   // a list is in front of the video: it keeps running without sound, so it is back at once
+  new MutationObserver(R => { if (R.every(r => [...r.addedNodes, ...r.removedNodes].every(n => n.id === 'streamAway'))) return; muted = true; if (quiet || cover) hush(); paintSb(); if (cover && window.boxTick) window.boxTick(); }).observe($('stream'), { childList:true });
+  paintSb(); }
 const isPhone = () => matchMedia('(max-width:820px) and (pointer:coarse)').matches;
 function watchLink() {   // phones: the YouTube or Twitch app for whatever is playing (the event stream, or the demo's match video)
   const u = (cfg.demo && demo.ytUrl) || cfg.stream;
@@ -849,7 +876,7 @@ function renderStream() {
   ytp = null; demo.vidKey = null; ccSince = Date.now(); paintWatch.k = null; setTimeout(paintWatch, 0);
   const src = embedUrl(cfg.stream);
   $('stream').innerHTML = src
-    ? `<iframe ${/youtube\.com\/embed/.test(src) ? 'class="yt" ' : ''}src="${src}" allow="autoplay; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`
+    ? `<iframe ${/youtube\.com\/embed/.test(src) ? 'class="yt" ' : ''}src="${escH(src)}" allow="autoplay; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`
     : window.__remSandbox ? '<div class="empty rem-fakevid"><div><i class="fv-play"></i><span class="fv-live">LIVE</span><b class="em-t">Event livestream</b><span class="em-s">Your event\u2019s webcast plays right here, next to your match info.</span></div></div>'
     : '<div class="empty"><div><b class="em-t">No livestream yet</b><span class="em-s">Pick the event webcast or paste a YouTube or Twitch link.</span><button type="button" class="em-b" onclick="btnSettings.click(); setSTab(\'event\')">Choose a livestream</button></div></div>';
 }
@@ -901,25 +928,71 @@ function nexusIndex(d) {
   return { by, live, nowQueuing: d.nowQueuing || '', practice, news };
 }
 // TBA does not publish practice matches, Nexus does. Turn them into the same shape as TBA matches so everything else just works.
-function nexusPractice(ev) {
-  const list = nx && nx.practice || [];
+// They have no scores: one is finished once a later one is on the field (queuing alone does not mean that), and all of them are once quals get going.
+const PM_LAST = 45 * 60;   // seconds after its start that the last practice match counts as finished when nothing else says so
+const qualsBegun = ms => cfg.demo ? demo.step >= 0 : (ms || []).some(m => m.comp_level !== 'pm' && done(m)) || !!(nx && nx.by) && Object.keys(nx.by).some(k => !k.startsWith('pm') && nx.by[k].status && nx.by[k].status !== 'Queuing soon');
+function nexusPractice(ev, ms) {
+  const list = nx && nx.practice || [], over = qualsBegun(ms), now = Date.now(), live = list.some(m => m.status && m.status !== 'Queuing soon'), startOf = m => { const t = m && m.times || {}; return t.estimatedStartTime || t.scheduledStartTime || 0; };
   return list.map((m, i) => {
     const n = +m.label.replace(/\D/g, ''), t = m.times || {}, ts = t.estimatedStartTime || t.scheduledStartTime || null;
     const keys = a => (a || []).map(x => 'frc' + String(x).replace(/\D/g, '')).filter(x => x.length > 3);
-    const later = list.slice(i + 1).some(x => x.status && x.status !== 'Queuing soon');   // something after it is already queuing or on the field, so it has been played
+    const after = list[i + 1], stale = ts && now > ts + PM_LAST * 1000;
+    const later = over || list.slice(i + 1).some(x => x.status === 'On field') || (live ? !after && m.status === 'On field' && stale : !!(after ? startOf(after) && now > startOf(after) : stale));
     return { key:`${ev}_pm${n}`, comp_level:'pm', set_number:1, match_number:n, alliances:{ red:{ team_keys:keys(m.redTeams), score:-1 }, blue:{ team_keys:keys(m.blueTeams), score:-1 } },
              winning_alliance:'', predicted_time: ts ? ts / 1000 : null, time: ts ? ts / 1000 : null, actual_time:null, videos:[], nxDone: later };
   });
 }
+// Backup practice schedule from FIRST, through our own server. Only used when Nexus has none; any failure just means there is no backup.
+const firstLogin = () => cfg.frcUser && cfg.frcTok ? cfg.frcUser + ':' + cfg.frcTok : '';
+const firstP = { ev:'', login:'', at:0, list:[], tz:'', code:'', busy:false };
+function zonedUnix(local, tz) {   // "2026-03-19T13:45:00" at the event -> seconds. Without a timezone it is read in this device's own.
+  if (!local) return null;
+  const want = Date.parse(local + 'Z'); if (!want) return null;
+  if (!tz) return Math.round(new Date(local).getTime() / 1000);
+  try {
+    const f = new Intl.DateTimeFormat('en-US', { timeZone:tz, hourCycle:'h23', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit' });
+    const wall = t => { const p = {}; f.formatToParts(new Date(t)).forEach(x => { p[x.type] = +x.value; }); return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second); };
+    let t = want; for (let i = 0; i < 3; i++) t += want - wall(t);
+    return Math.round(t / 1000);
+  } catch { return Math.round(new Date(local).getTime() / 1000); }
+}
+async function getFirstPractice(ev, tz, code) {   // null = could not ask
+  if (window.__remSandbox || !window.teamMe?.() || (!famSession() && !firstLogin())) return null;
+  const j = await window.teamCall('/api/practice?event=' + encodeURIComponent(ev) + (code ? '&code=' + encodeURIComponent(code) : '')), side = a => ({ team_keys:(a || []).map(n => 'frc' + n), score:-1 });
+  if (j.off) return null;   // a login that was just typed in has not reached the server yet
+  return (j.matches || []).map(m => { const t = zonedUnix(m.time, tz); return { key:`${ev}_pm${m.n}`, comp_level:'pm', set_number:1, match_number:m.n, alliances:{ red:side(m.red), blue:side(m.blue) }, winning_alliance:'', predicted_time:t, time:t, actual_time:null, videos:[], src:'first' }; });
+}
+async function loadFirstPractice(ev) {
+  if (firstP.ev !== ev || firstP.login !== firstLogin()) Object.assign(firstP, { ev, login:firstLogin(), at:0, list:[], tz:'', code:'', busy:false });
+  if (firstP.busy || Date.now() - firstP.at < (firstP.list.length && qualsBegun(lastMatches) ? 3600000 : 300000)) return;
+  firstP.busy = true; firstP.at = Date.now();
+  try {
+    if (!firstP.tz) { const e = await tba(`/event/${ev}`); firstP.tz = e.timezone || ''; firstP.code = e.first_event_code || ''; }
+    const l = await getFirstPractice(ev, firstP.tz, firstP.code);
+    if (firstP.ev !== ev) return;
+    if (!l && firstLogin()) firstP.at = Date.now() - 285000;   // ask again in 15 seconds
+    if (l && l.length) firstP.list = l;
+    if (firstP.list.length && !cfg.demo && cfg.event === ev) { lastMatches = lastMatches.filter(m => m.comp_level !== 'pm').concat(practiceNow(ev, lastMatches)); render(); }
+  } catch {} finally { if (firstP.ev === ev) firstP.busy = false; }
+}
+function practiceNow(ev, ms) {
+  const n = nexusPractice(ev, ms); if (n.length) return n;
+  if (firstP.ev !== ev) return [];
+  const over = qualsBegun(ms), now = Date.now() / 1000, L = firstP.list;
+  return L.map((m, i) => ({ ...m, nxDone: over || (L[i + 1] ? !!L[i + 1].time && now > L[i + 1].time : !!m.time && now > m.time + PM_LAST) }));
+}
 async function loadNexus(ev) {
-  if (!cfg.nexus) { nx = null; nxMsg = ''; return; }
+  window.Parts?.clearDemo();
+  if (!cfg.nexus) { nx = null; nxMsg = ''; window.Parts?.feed(null); return; }
   try {
     const r = await fetch(`https://frc.nexus/api/v1/event/${ev}`, { headers: { 'Nexus-Api-Key': cfg.nexus } });
     if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'bad API key' : r.status === 404 ? 'event not on Nexus' : 'HTTP ' + r.status);
-    nx = nexusIndex(await r.json());
+    const nj = await r.json();
+    nx = nexusIndex(nj);
+    window.Parts?.feed(nj.partsRequests);
     nxMsg = nx.live ? 'Nexus live' : 'Nexus: not queuing yet';
   } catch (e) {
-    nx = null;
+    nx = null; window.Parts?.feed(null);
     nxMsg = 'Nexus off (' + (e instanceof TypeError ? 'blocked or offline' : e.message) + ')';
   }
 }
@@ -959,7 +1032,7 @@ syncOn(SKEY, () => { stat = JSON.parse(localStorage.getItem(SKEY)) || stat; rend
 let inMatchNow = false;
 function toggleStatus() {
   if (inMatchNow || window.pageLocked?.('tracker')) return;
-  stat.v = stat.v === 'queue' ? 'pit' : 'queue'; stat.at = stat.v === 'queue' ? Date.now() : 0; saveStat(); render();
+  stat.v = stat.v === 'queue' ? 'pit' : 'queue'; stat.at = stat.v === 'queue' ? Date.now() : 0; if (!(cfg.demo && window.pracIsOn?.())) saveStat(); render();   // practice day of a replay: only on this screen
 }
 const fmtDur = min => LONGW() ? (min < 60 ? `${min} minute${min === 1 ? '' : 's'}` : `${Math.floor(min / 60)} hour${min < 120 ? '' : 's'} ${min % 60} minute${min % 60 === 1 ? '' : 's'}`)
   : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')} min`;
@@ -1045,7 +1118,7 @@ function setIdle(i) { $('nextCard').style.setProperty('--qp', 0); window.chkSync
   $('ourAway').classList.remove('hot', 'warn'); $('lamps').innerHTML = '';
   $('ourQueue').textContent = ''; $('ourQueue').classList.remove('warn'); inMatchNow = true;
   const banner = $('banner'); banner.className = 'banner none'; banner.innerHTML = '<span class="bn"></span>'; banner.firstChild.textContent = i.banner;
-  $('teams').innerHTML = `<div class="sub">${i.teams || 'No match to preview right now.'}</div>`;
+  $('teams').innerHTML = `<div class="sub">${escH(i.teams || 'No match to preview right now.')}</div>`;
   $('teamsHead').hidden = true; $('teamsCard').classList.remove('red', 'blue');
   document.title = 'Royal Event Monitor';
 }
@@ -1160,7 +1233,7 @@ function paintNews() {
 }
 setInterval(() => { newsI++; paintNews(); }, 9000);
 function render() {
-  window.fanDraw?.();
+  window.fanDraw?.(); if (window.pracDraw) queueMicrotask(window.pracDraw); if (window.boxTick) queueMicrotask(window.boxTick);   // drawn after everything below has run
   paintNews();
   const ms = sortMatches(lastMatches);
   legacyPO = ms.some(m => m.comp_level === 'ef' || m.comp_level === 'qf');
@@ -1195,8 +1268,9 @@ function render() {
   const away = unplayed.indexOf(next);
   const me = sideOf(next, curTeam());
   $('ourMatch').textContent = label(next);
-  $('ourTime').textContent = fmtTime(when(next));
-  if (stat.key !== next.key) { stat = { key:next.key, v:'pit' }; saveStat(); }
+  { const w = when(next), far = w && new Date(w * 1000).toDateString() !== new Date(NOWMS()).toDateString();   // the day only matters when it is not today
+    $('ourTime').textContent = (far ? new Date(w * 1000).toLocaleDateString([], { weekday:'short' }) + ' ' : '') + fmtTime(w); }
+  if (stat.key !== next.key) stat = { key:next.key, v:'pit' };   // a new next match starts at the pit on every device by itself, so it is not saved
   const nm = nxOf(next), ns = nx && nx.live && nm && NXS.includes(nm.status) ? nm.status : null;
   nxCtl = false;
   // in match = Nexus says On field (or, without Nexus, our match is the one on the field); everything else is our own click
@@ -1212,7 +1286,7 @@ function render() {
   const base = away === 0 ? 'UP NOW' : `${away} match${away === 1 ? '' : 'es'} away`;
   { const prev = mine.filter(m => done(m)).pop(), ps = prev && sideOf(prev, curTeam());   // bumpers have to change colour since our last match
     if (feat('bump') && ps && ps.color !== me.color && !inMatch) { $('ourBump').textContent = `Swap bumpers to ${me.color.toUpperCase()}`; $('ourBump').classList.add(me.color); } }
-  $('ourAway').textContent = ns ? `${base} - ${ns.toUpperCase()}` : base;
+  $('ourAway').textContent = ns && ns !== 'Queuing soon' ? `${base} - ${ns.toUpperCase()}` : base;
   $('ourAway').classList.add('hot'); $('ourAway').classList.remove('warn');
   $('nextLabel').textContent = `Team ${curTeam()} \u00b7 Next match` + (needQ ? ' \u00b7 TAP WHEN QUEUED' : '');
   // queue timing: time until we should queue, or how long ago we should have
@@ -1235,16 +1309,17 @@ function render() {
   banner.className = 'banner ' + me.color;
   banner.innerHTML = `<span class="color">${me.color.toUpperCase()}</span><small>ALLIANCE &middot; STATION ${me.pos}</small>`;
 
-  const col = (c, title) => `<div class="alliance ${c}"><h3>${title}</h3><div class="tms">` +
+  const col = (c, title) => `<div class="alliance ${c}${c === me.color ? ' ours' : ''}"><h3>${title}</h3><div class="tms">` +
     next.alliances[c].team_keys.map(k => {
       const n = num(k), us = n == curTeam();
       return `<div class="team ${us ? 'us' : ''}" data-t="${n}"><span class="rk none">--</span><img class="logo" alt="" hidden><div class="tinfo"><span class="tn">${n}</span><span class="nm"></span></div></div>`;
     }).join('') + '</div></div>';
   const ourSide = me.color, oppSide = ourSide === 'red' ? 'blue' : 'red';
-  $('teams').innerHTML = col(ourSide, 'Alliance') + col(oppSide, 'Opponents');
+  $('teams').innerHTML = col(ourSide, 'With us') + col(oppSide, 'Against us');
+  if (window.fieldScout) window.fieldScout.paintCard();
   { const th = $('teamsHead'); th.hidden = false; th.className = 'thead ' + ourSide;
-    th.innerHTML = `<b>${label(next).toUpperCase()}</b><span>Team ${curTeam()}'s next match &middot; ${clock(when(next))}</span>` +
-      `<em class="fx">Up Next</em><strong class="fx">${esc(firstLabel(next))}</strong><i class="fx">${clock(when(next))}</i>`;
+    th.innerHTML = `<b>${ourSide} alliance</b><span class="st">Station ${me.pos}</span><span class="mt">${escH(label(next))}</span>` +
+      `<em class="fx">${ourSide === 'red' ? 'Red' : 'Blue'} alliance, station ${me.pos}</em><strong class="fx">${esc(firstLabel(next))}</strong><i class="fx">${clock(when(next))}</i>`;
     { const nm = (eventInfo && eventInfo.name) || '', yr = (eventInfo && eventInfo.year) || parseInt(cfg.demo ? cfg.demoEvent : cfg.event) || '';
       $('teamsFoot').textContent = nm ? (yr && !String(nm).includes(String(yr)) ? yr + ' ' : '') + nm : ''; }
     $('teamsCard').classList.remove('red', 'blue'); $('teamsCard').classList.add(ourSide); }
@@ -1270,13 +1345,13 @@ async function playKey(key, tag) {
     ytp = null;
     st.innerHTML = '<div id="ytp"></div>';
   }
-  $('demoTag').textContent = tag; $('demoTag').title = 'Demo: ' + tag;
+  $('demoTag').textContent = tag.replace(/ replay$/, ''); $('demoBtn').title = 'Demo mode: ' + tag + '. Click for replay options.';
   demo.ytUrl = 'https://www.youtube.com/watch?v=' + key; ccSince = Date.now(); setTimeout(paintWatch, 0);
   const ok = await loadYT();
   if (demo.vidKey !== key) return;
   if (!ok) {
     demo.api = false;
-    $('ytp').outerHTML = `<iframe id="ytp" class="yt" src="https://www.youtube.com/embed/${key}?autoplay=1&mute=1&controls=0&modestbranding=1&iv_load_policy=3&rel=0&disablekb=1&fs=0&playsinline=1&enablejsapi=1&cc_load_policy=0" allow="autoplay; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`;
+    $('ytp').outerHTML = `<iframe id="ytp" class="yt" src="https://www.youtube.com/embed/${encodeURIComponent(key)}?autoplay=1&mute=1&controls=0&modestbranding=1&iv_load_policy=3&rel=0&disablekb=1&fs=0&playsinline=1&enablejsapi=1&cc_load_policy=0" allow="autoplay; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`;
     demoSchedule(); return;
   }
   demo.api = true;
@@ -1305,40 +1380,67 @@ function demoVideo(cur) {
 }
 // A screen that copies the pit (demo.follow, or the "follow the pit" switch / family screen) never moves the demo, changes the event or publishes: only the pit does.
 const demoLocked = () => !!(demo.follow || window.followOn?.());
-function paintDemoHdr() { $('demoHdr').hidden = !cfg.demo || demoLocked(); }
+function paintDemoHdr() { $('demoHdr').hidden = !cfg.demo || demoLocked(); if ($('demoHdr').hidden) closeDemoMenu(); }
+function closeDemoMenu() { $('demoMenu').hidden = true; $('demoBtn').setAttribute('aria-expanded', 'false'); }
+// however many matches are skipped in a row, the team's activity gets one line, a few seconds after the last press
+let skipFrom = null, skipT = 0;
+function skipNote(was) {
+  if (skipFrom == null) skipFrom = was;
+  const ms = sortMatches(demo.matches), nm = i => { const m = i < 0 ? demo.pm[demo.pm.length + i] : ms[i]; return m ? label(m) : 'the end'; }, to = demo.step, from = skipFrom;
+  clearTimeout(skipT); skipT = setTimeout(() => { skipFrom = null; if (to !== from) window.pubLive?.('Event replay: skipped from ' + nm(from) + ' to ' + nm(to)); }, 4000);
+}
+// demo.step counts from Qual 1: 0 is Qual 1, and practice day (when we have its schedule) is below zero, so screens copying each other agree even if one has no practice schedule.
+const demoClamp = n => { demo.step = Math.min(demo.matches.length, Math.max(-demo.pm.length, n)); };
+function paintDemoPrac() { $('demoPrac').hidden = !demo.pm.length || !feat('prac'); $('demoPrac').textContent = demo.step < 0 ? 'Go to quals' : 'Go to practice day'; }
+$('demoPrac').onclick = () => demoSkip(demo.step < 0 ? -demo.step : -demo.pm.length - demo.step);
+async function loadDemoPractice(ev, tries = 0) {
+  try {
+    const l = await getFirstPractice(ev, eventInfo && eventInfo.timezone, eventInfo && eventInfo.first_event_code);
+    if (!l && firstLogin() && tries < 4) { setTimeout(() => { if (cfg.demo && !demo.pm.length && (cfg.demoEvent || '').trim().toLowerCase() === ev) loadDemoPractice(ev, tries + 1); }, 4000); return; }
+    if (!l || !l.length || !cfg.demo || (cfg.demoEvent || '').trim().toLowerCase() !== ev || !demo.matches) return;
+    demo.pm = l;
+    if (demo.follow && demo.want < 0) { demoClamp(demo.want); demoBuild(); render(); demoStatus(); }
+  } catch {}
+}
 function demoSkip(d) {
   if (!cfg.demo || !demo.matches || demoLocked()) return;   // a screen that copies the pit does not move the demo itself
   if (d === 0) { refresh(); return; }
-  demo.step = Math.min(demo.matches.length, Math.max(0, demo.step + d));
-  demoBuild(); render(); demoStatus(); demoSchedule(); window.pubLive?.();
+  const was = demo.step; demoClamp(demo.step + d);
+  demoBuild(); render(); demoStatus(); demoSchedule(); window.pubLive?.(); if (demo.step !== was) skipNote(was);
 }
 $('demoHdr').addEventListener('click', e => { const b = e.target.closest('[data-demo]'); if (b) { demoSkip(Number(b.dataset.demo)); b.blur(); } });
 $('btnYT').onclick = () => { if (demo.ytUrl) window.open(demo.ytUrl, '_blank', 'noopener'); };
+$('demoBtn').onclick = () => { if (!$('demoMenu').hidden) return closeDemoMenu(); window.closeLook?.(); $('btnYT').disabled = !demo.ytUrl; paintDemoPrac(); $('demoMenu').hidden = false; $('demoBtn').setAttribute('aria-expanded', 'true'); };
+$('demoMenu').addEventListener('click', closeDemoMenu);
+document.addEventListener('click', e => { if (!e.target.closest('.demopick')) closeDemoMenu(); }, true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('demoMenu').hidden) { closeDemoMenu(); $('demoBtn').focus(); } });
 function demoBuild() {
   const all = sortMatches(demo.matches), now = Date.now() / 1000;
   const qCount = all.filter(m => m.comp_level === 'qm').length;
-  const ms = demo.step < qCount ? all.slice(0, qCount) : all;
+  const prac = demo.step < 0 ? demo.pm : [], at = demo.step + prac.length;   // at: where we are in the list built here
+  const ms = prac.concat(demo.step < qCount ? all.slice(0, qCount) : all);
   const real = realDemo(); let last = 0;
-  { const cur = ms[Math.min(demo.step, ms.length - 1)]; demo.vT = real && cur && cur.time ? cur.time : 0; demo.vAt = Date.now(); }
+  { const cur = ms[Math.min(at, ms.length - 1)]; demo.vT = real && cur && cur.time ? cur.time : 0; demo.vAt = Date.now(); }
   lastMatches = ms.map((m, i) => {
-    const c = JSON.parse(JSON.stringify(m)), played = i < demo.step;
+    const c = JSON.parse(JSON.stringify(m)), played = i < at;
     if (real && m.time) { c.predicted_time = m.time; last = m.time; c.actual_time = played ? (m.actual_time || m.time) : null; }
-    else { c.predicted_time = real && last ? last + 420 : now + (i - demo.step) * 420; last = c.predicted_time; c.actual_time = played ? c.predicted_time : null; }
+    else { c.predicted_time = real && last ? last + 420 : now + (i - at) * 420; last = c.predicted_time; c.actual_time = played ? c.predicted_time : null; }
     if (!played) { c.alliances.red.score = -1; c.alliances.blue.score = -1; c.winning_alliance = ''; }
     return c;
   });
   legacyPO = lastMatches.some(m => m.comp_level === 'ef' || m.comp_level === 'qf');
   const by = {};
   lastMatches.forEach((m, i) => {
-    const k = tbaNexusKey(m), d = i - demo.step;
-    if (k) by[k] = { status: d <= 0 ? 'On field' : d === 1 ? 'On deck' : d === 2 ? 'Now queuing' : 'Queuing soon' };
+    const k = tbaNexusKey(m), d = i - at;
+    if (k) by[k] = { status: prac.length && m.comp_level !== 'pm' ? 'Queuing soon' : d <= 0 ? 'On field' : d === 1 ? 'On deck' : d === 2 ? 'Now queuing' : 'Queuing soon' };
   });
-  const q = lastMatches[demo.step + 2];
+  let q = lastMatches[at + 2]; if (prac.length && q && q.comp_level !== 'pm') q = null;
   nx = { by, live:true, simulated:true, nowQueuing: q ? label(q) : '' };
   try { window.__remDemoNx && window.__remDemoNx(nx); } catch {}   // onboarding.js practice mode adds fake announcements
+  try { window.Parts?.feedDemo(demo.matches, cfg.team); } catch {}
 }
 function demoStatus() {
-  $('status').textContent = `DEMO ${cfg.demoEvent}: ${Math.min(demo.step, demo.matches.length)}/${demo.matches.length} played` + (demo.team ? ` (following team ${demo.team})` : '') + ' | final ranks | simulated Nexus status';
+  $('status').textContent = demo.step < 0 ? `DEMO ${cfg.demoEvent}: practice day, ${demo.pm.length + demo.step}/${demo.pm.length} played | simulated Nexus status` : `DEMO ${cfg.demoEvent}: ${Math.min(demo.step, demo.matches.length)}/${demo.matches.length} played` + (demo.team ? ` (following team ${demo.team})` : '') + ' | final ranks | simulated Nexus status';
 }
 function demoAdvance() {
   if (!cfg.demo || !demo.matches || demo.step >= demo.matches.length || demoLocked()) return;
@@ -1357,7 +1459,7 @@ async function demoStart() {
   const ev = (cfg.demoEvent || '').trim().toLowerCase();
   if (!ev) throw new Error('Pick a past event for demo mode');
   $('status').textContent = 'Loading demo...';
-  teamStatus = null;
+  teamStatus = null; if (demo.pmEv !== ev) { demo.pm = []; demo.pmEv = ev; }
   demo.matches = await tba(`/event/${ev}/matches`);
   if (!demo.matches.length) throw new Error('That event has no matches');
   const sorted = sortMatches(demo.matches);
@@ -1367,8 +1469,9 @@ async function demoStart() {
   demo.webcasts = eventInfo.webcasts || []; demo.vidKey = null;
   loadEventTeams(ev);
   await loadRanks(ev);
-  $('title').textContent = 'DEMO: ' + eventInfo.name + ' | Team ' + curTeam();
+  $('title').textContent = '';   // the replay control already says it is a demo
   demoBuild(); render(); demoStatus(); demoSchedule(); window.pubLive?.();
+  if (!demo.pm.length) loadDemoPractice(ev);
 }
 
 async function refresh() {
@@ -1379,7 +1482,8 @@ async function refresh() {
     if (!eventInfo) { eventInfo = await tba(`/event/${cfg.event}/simple`); $('title').textContent = eventInfo.name + ' | Team ' + cfg.team; loadEventTeams(cfg.event); }
     const [m] = await Promise.all([tba(`/event/${cfg.event}/matches`), loadRanks(cfg.event), loadNexus(cfg.event)]);
     // practice matches come from Nexus (needs the Nexus key). Once the qualification schedule is up and underway they are history anyway.
-    lastMatches = m.concat(nexusPractice(cfg.event));
+    lastMatches = m.concat(practiceNow(cfg.event, m));
+    if (!(nx && nx.practice.length)) loadFirstPractice(cfg.event);   // not waited for
     if (!m.some(x => !done(x) && sideOf(x, cfg.team))) {
       try { teamStatus = await tba(`/team/frc${cfg.team}/event/${cfg.event}/status`); } catch { teamStatus = null; }
       await loadNexusAlliances(cfg.event);
@@ -1404,10 +1508,10 @@ async function loadWebcasts() {
     const r = await fetch(`https://www.thebluealliance.com/api/v3/event/${ev}`, { headers: { 'X-TBA-Auth-Key': key } });
     const e = await r.json();
     const urls = (e.webcasts || []).map(w => w.type === 'youtube' ? `https://www.youtube.com/watch?v=${w.channel}` : w.type === 'twitch' ? `https://www.twitch.tv/${w.channel}` : null).filter(Boolean);
-    sel.innerHTML = '<option value="">' + (urls.length ? 'Pick an event webcast...' : 'No webcasts listed on TBA') + '</option>' + urls.map(u => `<option>${u}</option>`).join('');
+    sel.innerHTML = '<option value="">' + (urls.length ? 'Pick an event webcast...' : 'No webcasts listed on TBA') + '</option>' + urls.map(u => `<option>${escH(u)}</option>`).join('');
   } catch {}
 }
-const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const esc = escH;
 async function loadPast() {
   const sel = $('fPast'), key = $('fKey').value.trim(), t = $('fTeam').value.replace(/\D/g, '');
   if (!key || !t) { sel.innerHTML = '<option value="">Enter key and team first</option>'; return; }
@@ -1458,9 +1562,15 @@ function lockEventFields() {
   document.querySelectorAll('#dlg [data-p="event"] :is(.modesw button, #fEvent, #fMyEv, #fPast, #fDemoEvent, #fSpeed, #fStart)').forEach(e => { e.disabled = lk; });
   $('fLockNote').hidden = !lk;
 }
+async function firstStat() {   // is the saved FIRST login any good?
+  const el = $('fFStat'); el.textContent = ''; if (!firstLogin()) return;
+  if (!window.teamMe?.()) { el.textContent = 'Sign in to your team to use the FIRST login.'; return; }
+  el.textContent = 'Checking the saved login...';
+  try { const r = await window.teamCall('/api/practice?check=1'); el.textContent = r.ok ? 'Connected to FIRST.' : r.bad ? 'FIRST did not accept this username and token. Check both for typos.' : 'Could not reach FIRST right now.'; } catch { el.textContent = 'Could not check the login right now.'; }
+}
 $('btnSettings').onclick = () => {
   $('fKey').value = cfg.key; $('fEvent').value = cfg.event; $('fTeam').value = cfg.team;
-  $('fStream').value = cfg.stream; $('fNexus').value = cfg.nexus || ''; $('fGL').value = cfg.greenlight || ''; $('fPoll').value = cfg.poll; $('fAlert').value = cfg.alert;
+  $('fStream').value = cfg.stream; $('fNexus').value = cfg.nexus || ''; $('fFU').value = cfg.frcUser || ''; $('fFT').value = cfg.frcTok || ''; firstStat(); $('fGL').value = cfg.greenlight || ''; $('fPoll').value = cfg.poll; $('fAlert').value = cfg.alert;
   setMode(cfg.demo ? 'demo' : 'live'); $('fDemoEvent').value = cfg.demoEvent; $('fSpeed').value = cfg.speed; $('fDemoReal').checked = cfg.demoReal !== false; $('fStart').value = cfg.start;
   lockEventFields();
   $('err').textContent = ''; $('dlg').showModal(); setSTab(!cfg.key ? 'keys' : 'event'); loadWebcasts(); loadPast(); loadMyEvents();
@@ -1480,7 +1590,7 @@ function quickTeam() {
   const cur = document.querySelector('#viewTabs [data-view].active'); if (cur && cur.dataset.view !== 'match' && VIEWS[cur.dataset.view]) VIEWS[cur.dataset.view]();   // reopen the open tab so it redraws for the new team
   if (!cfg.demo) { refresh(); clearInterval(timer); timer = setInterval(refresh, Math.max(10, Number(cfg.poll) || 30) * 1000); }
 }
-const DATA_KEYS = ['key', 'event', 'team', 'stream', 'nexus', 'tpw', 'greenlight', 'poll', 'alert', 'demo', 'demoEvent', 'demoReal', 'speed', 'start'];
+const DATA_KEYS = ['key', 'event', 'team', 'stream', 'nexus', 'frcUser', 'frcTok', 'tpw', 'greenlight', 'poll', 'alert', 'demo', 'demoEvent', 'demoReal', 'speed', 'start'];
 const same = (x, y) => (typeof x === 'boolean' || typeof y === 'boolean') ? !!x === !!y : String(x ?? '') === String(y ?? '');   // form fields come back as strings
 const onlyTeamChanged = (a, b) => !same(a.team, b.team) && DATA_KEYS.every(k => k === 'team' || same(a[k], b[k])) && (b.demo ? !!demo.matches : !!eventInfo);
 $('btnSave').onclick = () => {
@@ -1491,7 +1601,7 @@ $('btnSave').onclick = () => {
   let gl = $('fGL').value.trim();
   if (gl && !/^https?:\/\//i.test(gl)) gl = 'http://' + gl;
   window.__prevCfg = Object.assign({}, cfg);
-  cfg = Object.assign({}, cfg, { key:$('fKey').value.trim(), event:ev, team, stream:$('fStream').value.trim(), nexus:$('fNexus').value.trim(), greenlight:gl, poll:$('fPoll').value, alert:$('fAlert').value,
+  cfg = Object.assign({}, cfg, { key:$('fKey').value.trim(), event:ev, team, stream:$('fStream').value.trim(), nexus:$('fNexus').value.trim(), frcUser:$('fFU').value.trim(), frcTok:$('fFT').value.trim(), greenlight:gl, poll:$('fPoll').value, alert:$('fAlert').value,
           demo:$('fDemo').checked, demoEvent, demoReal:$('fDemoReal').checked, speed:$('fSpeed').value, start:$('fStart').value });
   const prev = window.__prevCfg || {}; delete window.__prevCfg;
   persist();
@@ -1520,18 +1630,61 @@ function pubScreen() {
   try { const z = readSizes(), d = window.devicePixelRatio || 1, me = { w:Math.round(screen.width * d), h:Math.round(screen.height * d) };   // real pixels, so different Windows scaling per monitor still compares fairly
      if (!z[SCR] || z[SCR].w !== me.w || z[SCR].h !== me.h) { z[SCR] = me; localStorage.setItem(SCRSZ, JSON.stringify(z)); } } catch {}
 }
-function edgeLayout() {
-  const L = document.querySelector('#edgeLights .l'), R = document.querySelector('#edgeLights .r'); if (!L) return;
-  [L, R].forEach(e => { e.style.setProperty('--a', '0%'); e.style.setProperty('--b', '0%'); });
-  const w = wallCfg(), n = Math.min(4, +w.n || 1); if (!SCR || SCR > n) return;
-  const z = readSizes(), d = window.devicePixelRatio || 1, mh = (z[SCR] && z[SCR].h) || screen.height * d, mw = (z[SCR] && z[SCR].w) || screen.width * d, so = cfg.scr && cfg.scr[SCR], ov = so && +so.seam;
-  const dark = (nb, el) => {   // the part of this side that touches the neighbouring monitor
-    const nh = (z[nb] && z[nb].h) || (mh > mw ? mw : mh), r = ov > 0 ? Math.min(1, ov / 100) : Math.min(1, nh / mh); let a = 0, b = 1;   // unknown neighbor: assume the same kind of monitor lying on its side
-    if (r < 1) { if (w.align === 'top') { a = 0; b = r; } else if (w.align === 'center') { a = (1 - r) / 2; b = (1 + r) / 2; } else { a = 1 - r; b = 1; } }
-    el.style.setProperty('--a', (a * 100).toFixed(2) + '%'); el.style.setProperty('--b', (b * 100).toFixed(2) + '%');
-  };
-  if (SCR > 1) dark(SCR - 1, L);
-  if (SCR < n) dark(SCR + 1, R);
+function scrDims(k) {   // monitor shape in real pixels, turned on its side if that screen is set to portrait
+  const z = readSizes()[k] || {}, o = cfg.scr && cfg.scr[k] && cfg.scr[k].orient;
+  let w = z.w || 1920, h = z.h || 1080;
+  if ((o === 'port' && w > h) || (o === 'land' && h > w)) [w, h] = [h, w];
+  return { w, h };
+}
+// where the monitors sit: rectangles in real pixels that touch but never overlap (like Windows display settings)
+const rOver = (a, b) => a.x < b.x + b.w - 1 && b.x < a.x + a.w - 1 && a.y < b.y + b.h - 1 && b.y < a.y + a.h - 1;
+const rTouch = (a, b) => { const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y); return (Math.abs(ox) <= 2 && oy > 2) || (Math.abs(oy) <= 2 && ox > 2); };
+function snapTo(r, others, thr) {   // the closest free spot against the side of another screen; close to lined up becomes exactly lined up
+  let best = null;
+  const slide = (v, len, q, ql) => { const m = Math.min(len, ql) * .1; let o = Math.max(q - len + m, Math.min(q + ql - m, v)), d = thr; const at = o; [q, q + ql - len, q + (ql - len) / 2].forEach(t => { if (Math.abs(t - at) < d) { d = Math.abs(t - at); o = t; } }); return o; };
+  others.forEach(q => {
+    const y = slide(r.y, r.h, q.y, q.h), x = slide(r.x, r.w, q.x, q.w);
+    [[q.x - r.w, y], [q.x + q.w, y], [x, q.y - r.h], [x, q.y + q.h]].forEach(([cx, cy]) => {
+      const c = { ...r, x:Math.round(cx), y:Math.round(cy) }, d = Math.hypot(cx - r.x, cy - r.y);
+      if ((!best || d < best.d) && !others.some(o => rOver(c, o))) best = { ...c, d };
+    });
+  });
+  return best || r;
+}
+function settle(rs) {   // close gaps left by a moved or resized screen; groups that touch move together
+  const left = rs.slice(), done = [];
+  const group = () => { const g = [left.shift()]; for (let i = 0; i < g.length; i++) for (let j = left.length - 1; j >= 0; j--) if (rTouch(g[i], left[j]) && !g.some(o => rOver(o, left[j]))) g.push(left.splice(j, 1)[0]); return g; };
+  if (left.length) done.push(...group());
+  while (left.length) {
+    const g = group(); let best = null;
+    if (!g.some(a => done.some(q => rOver(a, q))) && g.some(a => done.some(q => rTouch(a, q)))) { done.push(...g); continue; }
+    g.forEach(a => { const c = snapTo(a, done, 0), dx = c.x - a.x, dy = c.y - a.y, d = Math.hypot(dx, dy), m = g.map(o => ({ ...o, x:o.x + dx, y:o.y + dy })); if ((!best || d < best.d) && !m.some(o => done.some(q => rOver(o, q)))) best = { d, m }; });
+    if (best) done.push(...best.m); else g.forEach(a => done.push(snapTo(a, done, 0)));
+  }
+  return done.sort((a, b) => a.id - b.id);
+}
+function scrRects(n) {
+  const w = wallCfg(), ds = Array.from({ length:n }, (_, i) => scrDims(i + 1)), mx = Math.max(...ds.map(d => d.h)), out = [];
+  ds.forEach((d, i) => {
+    const o = (cfg.scr && cfg.scr[i + 1]) || {}, last = out.reduce((a, r) => !a || r.x + r.w > a.x + a.w ? r : a, null), has = w.free && o.x != null;
+    out.push({ id:i + 1, w:d.w, h:d.h, x:has ? +o.x || 0 : last ? last.x + last.w : 0, y:w.free ? (o.y != null ? +o.y || 0 : last ? last.y : 0) : w.align === 'center' ? (mx - d.h) / 2 : w.align === 'bottom' ? mx - d.h : 0 });
+  });
+  return settle(out);
+}
+function edgeLayout() {   // the edge lights stay dark wherever another monitor touches this one
+  const E = k => document.querySelector('#edgeLights .' + k); if (!E('l')) return;
+  const n = Math.min(MAXSCR, +wallCfg().n || 1), rs = SCR && SCR <= n ? scrRects(n) : [], me = rs.find(r => r.id === SCR), cut = { l:[], r:[], t:[], b:[] };
+  if (me) rs.forEach(q => {
+    if (q === me || !rTouch(me, q)) return;
+    const near = (a, b) => Math.abs(a - b) <= 2, part = (a, al, b, bl) => [Math.max(0, (b - a) / al), Math.min(1, (b + bl - a) / al)];
+    if (near(q.x + q.w, me.x)) cut.l.push(part(me.y, me.h, q.y, q.h)); else if (near(q.x, me.x + me.w)) cut.r.push(part(me.y, me.h, q.y, q.h));
+    else if (near(q.y + q.h, me.y)) cut.t.push(part(me.x, me.w, q.x, q.w)); else if (near(q.y, me.y + me.h)) cut.b.push(part(me.x, me.w, q.x, q.w));
+  });
+  for (const k in cut) {
+    const p = v => (v * 100).toFixed(2) + '%', c = cut[k].filter(v => v[1] > v[0]).sort((a, b) => a[0] - b[0]);
+    const m = c.length ? `linear-gradient(to ${k === 'l' || k === 'r' ? 'bottom' : 'right'}, #000 0%, ${c.map(([a, b]) => `#000 ${p(a)}, transparent ${p(a)}, transparent ${p(b)}, #000 ${p(b)}`).join(', ')}, #000 100%)` : '';
+    E(k).style.webkitMaskImage = m; E(k).style.maskImage = m;
+  }
 }
 function scrUI() {
   document.body.dataset.screen = SCR || '';
@@ -1543,22 +1696,23 @@ function setScr(n) {
   SCR = n;
   try { if (n) sessionStorage.setItem(SCRKEY, String(n)); else sessionStorage.removeItem(SCRKEY); } catch {}
   if (n) { cfg.scr = cfg.scr || {}; cfg.scr[n] = cfg.scr[n] || {}; PER.forEach(k => { if (cfg.scr[n][k] == null) cfg.scr[n][k] = cfg[k]; }); scrOverlay(); }
-  else { try { const prev = JSON.parse(localStorage.getItem(LS) || '{}'); PER.forEach(k => { if (prev[k] != null) cfg[k] = prev[k]; }); } catch {} }
+  else { try { const prev = JSON.parse(localStorage.getItem(LS) || '{}'); cfg.idle = 'field'; PER.forEach(k => { if (prev[k] != null) cfg[k] = prev[k]; }); } catch {} }
   persist(); applyLook();
 }
 let testT = 0;
-const edgeTest = () => { document.body.classList.add('nqtest'); clearTimeout(testT); testT = setTimeout(() => document.body.classList.remove('nqtest'), 8000); };
+const edgeTop = v => { const e = $('edgeLights'); try { if (e.matches(':popover-open')) e.hidePopover(); if (v) e.showPopover(); } catch {} };   // during a test the lights go above the open Settings window
+const edgeTest = () => { document.body.classList.add('nqtest'); edgeTop(true); clearTimeout(testT); testT = setTimeout(() => { document.body.classList.remove('nqtest'); edgeTop(false); }, 8000); };
 $('sTest').onclick = () => { try { localStorage.setItem('frcTracker.edgetest.v1', String(Date.now())); } catch {} edgeTest(); };
-syncOn('frcTracker.edgetest.v1', edgeTest);
+syncOn('frcTracker.edgetest.v1', edgeTest, document.createElement('i'));   // runs even while someone is typing in that window
 syncOn(SCRSZ, edgeLayout);
 
 // Screens tab: how many screens, drag them into the order they sit on the desk, and per-screen settings
-const wallN = () => (cfg.wall && cfg.wall.n) ? Math.max(1, Math.min(4, +cfg.wall.n)) : (SCR ? 3 : 1);
+const wallN = () => (cfg.wall && cfg.wall.n) ? Math.max(1, Math.min(MAXSCR, +cfg.wall.n)) : (SCR ? 3 : 1);
 const SCIDENT = 'frcTracker.scrident.v1', SCMAP = 'frcTracker.scrmap.v1', SCSEEN = 'frcTracker.scrseen.v1';
 function adoptScr(n) {   // another window renumbered the screens: just take the new number (it already saved the settings)
   SCR = n;
   try { if (n) sessionStorage.setItem(SCRKEY, String(n)); else sessionStorage.removeItem(SCRKEY); } catch {}
-  try { const j = JSON.parse(localStorage.getItem(LS) || '{}'); PER.forEach(k => { if (j[k] != null) cfg[k] = j[k]; }); cfg.scr = j.scr || cfg.scr; cfg.wall = j.wall || cfg.wall; } catch {}
+  try { const j = JSON.parse(localStorage.getItem(LS) || '{}'); cfg.idle = 'field'; PER.forEach(k => { if (j[k] != null) cfg[k] = j[k]; }); cfg.scr = j.scr || cfg.scr; cfg.wall = j.wall || cfg.wall; } catch {}
   scrOverlay(); applyLook();
 }
 function sendMap(map) { try { localStorage.setItem(SCMAP, JSON.stringify({ t:Date.now(), map })); } catch {} }
@@ -1571,7 +1725,7 @@ function scIdentPaint() {
   el.hidden = !on; if (!on) return;
   const n = wallN();
   el.querySelector('.num').textContent = SCR ? SCR : '?';
-  el.querySelector('.lbl').textContent = SCR ? (SCR > n ? 'Not used (only ' + n + ' screens are set up)' : 'Screen ' + SCR + (SCR === 1 ? ' (leftmost)' : SCR === n ? ' (rightmost)' : '')) : 'Which screen is this window on?';
+  el.querySelector('.lbl').textContent = SCR ? (SCR > n ? 'Not used (only ' + n + ' screens are set up)' : 'Screen ' + SCR) : 'Which screen is this window on?';
   el.querySelector('.pick').innerHTML = SCR ? '' : Array.from({ length:n }, (_, i) => `<button type="button" data-n="${i + 1}">${i + 1}</button>`).join('');
 }
 window.scIdentPaint = scIdentPaint;
@@ -1584,25 +1738,16 @@ const scTab = (() => {
   const open = () => $('dlg').open && !document.querySelector('#dlg [data-p="screens"]').hidden;
   const sizes = () => readSizes();
   const seen = () => { try { return JSON.parse(localStorage.getItem(SCSEEN) || '{}'); } catch { return {}; } };
-  function dims(k) {   // monitor shape in real pixels, turned on its side if that screen is set to portrait
-    const z = sizes()[k] || { w:1920, h:1080 }, o = cfg.scr && cfg.scr[k] && cfg.scr[k].orient;
-    let w = z.w || 1920, h = z.h || 1080;
-    if ((o === 'port' && w > h) || (o === 'land' && h > w)) [w, h] = [h, w];
-    return { w, h };
-  }
-  function geom(order) {   // where each tile goes in the box, keeping real proportions
-    const box = $('scWall'), W = box.clientWidth - 40, H = box.clientHeight - 40, gap = 14, al = wallCfg().align;
-    const ds = order.map(dims), tw = ds.reduce((a, d) => a + d.w, 0), mh = Math.max(...ds.map(d => d.h));
-    const k = Math.min((W - gap * (order.length - 1)) / tw, H / mh);
-    let x = (box.clientWidth - (tw * k + gap * (order.length - 1))) / 2;
-    return order.map((id, i) => { const w = ds[i].w * k, h = ds[i].h * k, top = 20 + (al === 'top' ? 0 : al === 'center' ? (mh * k - h) / 2 : mh * k - h) + (H - mh * k) / 2;
-      const g = { id, left:x, top, w, h }; x += w + gap; return g; });
+  const dims = scrDims;
+  function geom(rs) {   // tiles in the box, keeping real proportions, with room around them to drag into
+    const box = $('scWall'), W = box.clientWidth, H = box.clientHeight, x0 = Math.min(...rs.map(r => r.x)), y0 = Math.min(...rs.map(r => r.y)), tw = Math.max(...rs.map(r => r.x + r.w)) - x0, th = Math.max(...rs.map(r => r.y + r.h)) - y0;
+    const k = Math.min(W * .92 / tw, H * .8 / th, H * .42 / Math.max(...rs.map(r => r.h))), ox = (W - tw * k) / 2 - x0 * k, oy = (H - th * k) / 2 - y0 * k;
+    return { k, ox, oy, tiles:rs.map(r => ({ id:r.id, left:ox + r.x * k + 2, top:oy + r.y * k + 2, w:r.w * k - 4, h:r.h * k - 4 })) };
   }
   function draw() {
     const n = wallN(), box = $('scWall');
     $('scN').querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.n === n));
-    $('scAl').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.a === wallCfg().align));
-    $('scMore').hidden = n < 2;
+    $('scMore').hidden = n < 2; $('scEdge').hidden = n < 2;
     if (sel > n) sel = 0;
     const sn = seen(), now = Date.now();
     if (n < 2) {
@@ -1610,75 +1755,59 @@ const scTab = (() => {
       $('scHint').textContent = 'One screen: nothing else to set up. Pick 2 or more if you run the tracker on several monitors.';
       $('scDet').innerHTML = ''; return;
     }
-    const order = Array.from({ length:n }, (_, i) => i + 1);
-    box.innerHTML = geom(order).map(g => {
+    box.innerHTML = geom(scrRects(n)).tiles.map(g => {
       const me = g.id === SCR, live = me || (now - (sn[g.id] || 0) < 6000);
       const ori = dims(g.id), port = ori.h > ori.w;
       return `<div class="scmon ${me ? 'me' : ''} ${g.id === sel ? 'sel' : ''} ${live ? '' : 'off'}" data-id="${g.id}" style="left:${g.left}px;top:${g.top}px;width:${g.w}px;height:${g.h}px">
-        <b>${g.id}</b><small class="${me ? 'you' : ''}">${me ? 'This window' : live ? (port ? 'Portrait' : 'Open') : 'Not open'}</small></div>`;
+        <b style="font-size:${Math.max(16, Math.min(46, g.h * .45, g.w * .5)).toFixed(0)}px">${g.id}</b><small class="${me ? 'you' : ''}">${me ? 'This window' : live ? (port ? 'Portrait' : 'Open') : 'Not open'}</small></div>`;
     }).join('');
-    $('scHint').textContent = SCR ? 'Drag the screens so they match your desk, left to right. Click a screen to change its settings.' : 'This window isn\'t a numbered screen yet. Click the screen it\'s on, then "Use this window".';
+    $('scHint').textContent = SCR ? 'Drag the screens to match your desk: beside, above or below each other. They snap together. Click a screen to change its settings.' : 'This window isn\'t a numbered screen yet. Click the screen it\'s on, then "Use this window".';
     const k = sel;
     if (!k) { $('scDet').innerHTML = ''; return; }
     const o = (cfg.scr && cfg.scr[k]) || {}, ori = o.orient || 'auto';
     $('scDet').innerHTML = `<h3>Screen ${k}${k === SCR ? ' (this window)' : ''}</h3>
       <label>Orientation</label><div class="seg2" data-k="ori"><button type="button" data-v="auto" class="${ori === 'auto' ? 'on' : ''}">Auto</button><button type="button" data-v="land" class="${ori === 'land' ? 'on' : ''}">Landscape</button><button type="button" data-v="port" class="${ori === 'port' ? 'on' : ''}">Portrait</button></div>
-      ${k < n ? `<label title="Leave empty to work it out from the screen sizes. Use it if the edge lights stop above or below where the next screen ends.">How much of its right side touches screen ${k + 1} (%)</label><input type="number" data-k="seam" min="1" max="100" step="1" placeholder="auto" value="${o.seam || ''}">` : ''}
       ${k === SCR ? '' : `<div class="scme"><button type="button" data-k="use">Use this window as screen ${k}</button></div>`}`;
   }
   function setN(n) {
     cfg.wall = Object.assign(wallCfg(), { n });
     const map = {};
     if (n < 2) { map.all0 = 1; if (SCR) setScr(0); else { persist(); applyLook(); } }
-    else { for (let i = n + 1; i <= 4; i++) map[i] = 0; if (SCR > n) setScr(0); else { persist(); applyLook(); } }
+    else { for (let i = n + 1; i <= MAXSCR; i++) map[i] = 0; if (SCR > n) setScr(0); else { persist(); applyLook(); } }
     sendMap(map); draw();
   }
-  function reorder(order) {   // order = old numbers, left to right
-    const map = {}, scr = {}, z = sizes(), z2 = {};
-    order.forEach((old, i) => { map[old] = i + 1; if (cfg.scr && cfg.scr[old]) scr[i + 1] = cfg.scr[old]; if (z[old]) z2[i + 1] = z[old]; });
-    if (order.every((o, i) => o === i + 1)) return;
-    cfg.scr = Object.assign({}, cfg.scr, scr);
-    try { localStorage.setItem(SCRSZ, JSON.stringify(Object.assign({}, z, z2))); } catch {}
-    try { const sn = JSON.parse(localStorage.getItem(SCSEEN) || '{}'), s2 = {}; order.forEach((old, i) => { if (sn[old]) s2[i + 1] = sn[old]; }); localStorage.setItem(SCSEEN, JSON.stringify(s2)); } catch {}
-    if (SCR && map[SCR]) { SCR = map[SCR]; try { sessionStorage.setItem(SCRKEY, String(SCR)); } catch {} }
-    if (sel && map[sel]) sel = map[sel];
-    persist(); applyLook(); sendMap(map);
-  }
   $('scN').onclick = e => { const b = e.target.closest('[data-n]'); if (b) setN(+b.dataset.n); };
-  $('scAl').onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; cfg.wall = Object.assign(wallCfg(), { align:b.dataset.a }); persist(); applyLook(); draw(); };
   $('scDet').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || !sel) return;
     const k = sel; cfg.scr = cfg.scr || {}; cfg.scr[k] = cfg.scr[k] || {};
     if (b.closest('[data-k="ori"]')) { cfg.scr[k].orient = b.dataset.v; persist(); applyLook(); draw(); }
     else if (b.dataset.k === 'use') { setScr(k); seenMark(); draw(); }
   });
-  $('scDet').addEventListener('change', e => { if (e.target.dataset.k !== 'seam' || !sel) return; const v = Math.max(0, Math.min(100, +e.target.value || 0)); cfg.scr = cfg.scr || {}; cfg.scr[sel] = cfg.scr[sel] || {}; cfg.scr[sel].seam = v || null; persist(); applyLook(); });
-  // drag to reorder, like the Windows display settings
+  // drag a screen anywhere around the others, like the Windows display settings; the dashed outline shows where it will land
   $('scWall').addEventListener('pointerdown', e => {
-    const t = e.target.closest('.scmon[data-id]'); if (!t) return;
-    e.preventDefault(); const r = t.getBoundingClientRect();
-    drag = { el:t, id:+t.dataset.id, dx:e.clientX - r.left, dy:e.clientY - r.top, x0:e.clientX, y0:e.clientY, moved:false, order:Array.from({ length:wallN() }, (_, i) => i + 1) };
+    const t = e.target.closest('.scmon[data-id]'); if (!t || drag) return;
+    e.preventDefault(); const r = t.getBoundingClientRect(), rs = scrRects(wallN());
+    drag = { el:t, id:+t.dataset.id, dx:e.clientX - r.left, dy:e.clientY - r.top, x0:e.clientX, y0:e.clientY, moved:false, rs, g:geom(rs), to:null, ghost:null };
     t.setPointerCapture(e.pointerId);
   });
   $('scWall').addEventListener('pointermove', e => {
     if (!drag) return;
     if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 5) return;
-    drag.moved = true; drag.el.classList.add('drag');
-    const box = $('scWall').getBoundingClientRect(), x = e.clientX - box.left - drag.dx, y = e.clientY - box.top - drag.dy;
-    drag.el.style.left = x + 'px'; drag.el.style.top = y + 'px';
-    const cx = x + drag.el.offsetWidth / 2, rest = drag.order.filter(i => i !== drag.id);
-    const g = geom(drag.order), centers = rest.map(id => { const q = g.find(v => v.id === id); return q.left + q.w / 2; });
-    let at = centers.filter(c => c < cx).length;
-    const next = rest.slice(); next.splice(at, 0, drag.id);
-    if (next.join() !== drag.order.join()) {
-      drag.order = next;
-      geom(next).forEach(q => { if (q.id === drag.id) return; const el = $('scWall').querySelector(`.scmon[data-id="${q.id}"]`); if (el) { el.style.left = q.left + 'px'; el.style.top = q.top + 'px'; } });
-    }
+    const W = $('scWall'), box = W.getBoundingClientRect(), { g, el } = drag, me = drag.rs.find(r => r.id === drag.id);
+    if (!drag.moved) { drag.moved = true; el.classList.add('drag'); drag.ghost = document.createElement('div'); drag.ghost.className = 'scghost'; W.append(drag.ghost); }
+    const x = Math.max(0, Math.min(W.clientWidth - el.offsetWidth, e.clientX - box.left - W.clientLeft - drag.dx)), y = Math.max(0, Math.min(W.clientHeight - el.offsetHeight, e.clientY - box.top - W.clientTop - drag.dy));
+    const to = drag.to = snapTo({ ...me, x:(x - 2 - g.ox) / g.k, y:(y - 2 - g.oy) / g.k }, drag.rs.filter(r => r !== me), 12 / g.k);
+    const tl = g.ox + to.x * g.k + 2, tt = g.oy + to.y * g.k + 2, near = Math.hypot(tl - x, tt - y) < 14;   // close enough: the screen itself jumps into place
+    el.style.left = (near ? tl : x) + 'px'; el.style.top = (near ? tt : y) + 'px';
+    drag.ghost.style.cssText = `left:${tl}px;top:${tt}px;width:${el.offsetWidth}px;height:${el.offsetHeight}px`;
   });
   const end = () => {
     if (!drag) return; const d = drag; drag = null;
     if (!d.moved) { sel = sel === d.id ? 0 : d.id; draw(); return; }
-    sel = d.id; reorder(d.order); draw();
+    cfg.scr = cfg.scr || {};
+    settle(d.rs.map(r => r.id === d.id ? d.to : r)).forEach(r => { cfg.scr[r.id] = Object.assign({}, cfg.scr[r.id], { x:Math.round(r.x), y:Math.round(r.y) }); });
+    cfg.wall = Object.assign(wallCfg(), { n:wallN(), free:true }); persist(); applyLook();
+    sel = d.id; draw();
   };
   $('scWall').addEventListener('pointerup', end); $('scWall').addEventListener('pointercancel', end);
   function tick() {   // keep the other windows showing their numbers, and notice which ones are open
@@ -1688,8 +1817,6 @@ const scTab = (() => {
     if (!drag) draw();
   }
   function start() {
-    const web = /^https?:$/.test(location.protocol) && !/^(localhost|127\.|\[::1\]|0\.0\.0\.0)/.test(location.hostname);   // a phone can't reach this computer's own address
-    $('scPhone').hidden = !web; if (web && !$('scPhoneQr').innerHTML) $('scPhoneQr').innerHTML = qrSVG(location.origin + '/');
     if (timer) return; tick(); timer = setInterval(tick, 1500); }
   function stop() { clearInterval(timer); timer = 0; try { localStorage.setItem(SCIDENT, '0'); } catch {} identUntil = 0; scIdentPaint(); }
   $('dlg').addEventListener('close', stop);

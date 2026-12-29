@@ -50,7 +50,7 @@
     const seasons = D.years.length;
     const bgp = D.photos.find(p => !bad.has(p.url));
     return (bgp ? `<div class="sh-herobg" style="--bgimg:url('${esc(bgp.url)}')"></div>` : '') + `<div class="sh-kick sh-fade">FIRST Robotics Competition</div><div class="sh-num sh-up">${[...n].map((ch, i) => `<span style="--d:${.15 + i * .1}s">${esc(ch)}</span>`).join('')}</div><div class="sh-name">${esc(nick || 'Team ' + n)}</div>` +
-      `<div class="sh-tags">${loc ? `<span class="sh-tag sh-fade" style="--d:.9s">${esc(loc)}</span>` : ''}${info.rookie_year ? `<span class="sh-tag alt sh-fade" style="--d:1.05s">Rookie year ${info.rookie_year}</span>` : ''}${seasons ? `<span class="sh-tag alt sh-fade" style="--d:1.2s">${seasons} season${seasons > 1 ? 's' : ''}</span>` : ''}</div>` +
+      `<div class="sh-tags">${loc ? `<span class="sh-tag sh-fade" style="--d:.9s">${esc(loc)}</span>` : ''}${info.rookie_year ? `<span class="sh-tag alt sh-fade" style="--d:1.05s">Rookie year ${esc(info.rookie_year)}</span>` : ''}${seasons ? `<span class="sh-tag alt sh-fade" style="--d:1.2s">${seasons} season${seasons > 1 ? 's' : ''}</span>` : ''}</div>` +
       (n === '5842' ? `<img class="sh-hero-av sh-lg" alt="" src="${LOGO5842}">` : '');   // TBA avatars are only 40x40, too blurry this big
   };
   const bigUrl = u => String(u).replace(/^(https?:\/\/i\.imgur\.com\/[A-Za-z0-9]{7})[sbtmlh](\.(?:jpe?g|png|gif))$/i, '$1$2');   // imgur thumbnails end in s/m/l/h; drop it for the original
@@ -89,8 +89,8 @@
     if (isRb(i))   // Roboticon: the real banner is wide, so it hangs across two spots
       return `<div class="sh-bn rbh" style="--d:${d}"><div class="sh-sw"><div class="sh-cloth">${rbFace(i.year, i.k === 'winner' ? 'Winning Alliance' : i.name)}</div><div class="sh-roll"></div></div></div>`;
     const body = i.off
-      ? `<div><div class="bebn">${/roboticon/i.test(i.ev) ? rbWord() : esc(i.ev)}</div><span class="btag">Off-season</span></div><div class="byr">${i.year}</div><div class="ban">${nm}</div>`
-      : `<div><img class="bfl" alt="FIRST" src="${FIRSTLOGO}"><div class="bfr">Robotics<br>Competition</div></div><div class="ban">${i.k === 'winner' ? 'Winner' : esc(String(i.name).replace(/\s+(presented|sponsored) by .*$/i, ''))}</div><div class="bft"><div class="byr">${i.year}</div><div class="bev">${esc(i.full || i.ev)}</div></div>`;   // laid out like the real blue banners: logo, WINNER, then year + full event name at the bottom
+      ? `<div><div class="bebn">${/roboticon/i.test(i.ev) ? rbWord() : esc(i.ev)}</div><span class="btag">Off-season</span></div><div class="byr">${esc(i.year)}</div><div class="ban">${nm}</div>`
+      : `<div><img class="bfl" alt="FIRST" src="${FIRSTLOGO}"><div class="bfr">Robotics<br>Competition</div></div><div class="ban">${i.k === 'winner' ? 'Winner' : esc(String(i.name).replace(/\s+(presented|sponsored) by .*$/i, ''))}</div><div class="bft"><div class="byr">${esc(i.year)}</div><div class="bev">${esc(i.full || i.ev)}</div></div>`;   // laid out like the real blue banners: logo, WINNER, then year + full event name at the bottom
     const hue = i.off ? ['#5b2b9b', '#1f5fbf', '#b3262e', '#1f7a4d', '#1d1d1f', '#c46a12'][[...i.ev].reduce((a, c) => a + c.charCodeAt(0), 0) % 6] : '';   // off-season banners each get a colour of their own
     return `<div class="sh-bn${i.off ? ' off' : ''}" style="--d:${d}${hue ? `;--b:${hue};--b2:color-mix(in srgb, ${hue} 80%, #000)` : ''}"><div class="sh-sw"><div class="sh-cloth"><div class="sh-bn-c">${body}</div></div><div class="sh-roll"></div></div></div>`;
   };
@@ -119,7 +119,7 @@
   const rbExtra = () => team() !== '5842' ? [] : RB_YEARS.filter(y => !D.awards.some(a => a.year === y && /roboticon/i.test((D.ev[a.event_key] || {}).name || ''))).map(y => ({ bn:true, k:'winner', name:'Winning Alliance', year:y, ev:'ROBOTICON Tampa Bay', off:true }));
   const PQ = { impact:'Impact', winner:'Winner', star:'Team attribute', gear:'Judged award', finalist:'Finalist', other:'Individual' };
   const plaqueSlide = o => `<div class="sh-wallh"><div class="sh-kick sh-fade">Trophy shelf</div><div class="sh-aw-n cnt" data-to="${o.length}">0</div><div class="sh-name" style="margin:0;font-size:min(5vh,3.4vw)">more award${o.length === 1 ? '' : 's'}</div></div>` +
-    `<div class="sh-plaqview"><div class="sh-plaq">${o.map((i, j) => `<div class="sh-pq pq-${i.k} sh-pop" style="--d:${(.25 + Math.min(j, 14) * .07).toFixed(2)}s"><span class="pq-i">${ICON[KIND[i.k][0]]}</span><div><em>${PQ[i.k]}</em><b>${esc(i.name)}</b><small>${i.year} &middot; ${esc(i.ev)}</small></div></div>`).join('')}<div class="pq-more">&hellip;and counting</div></div></div>`;
+    `<div class="sh-plaqview"><div class="sh-plaq">${o.map((i, j) => `<div class="sh-pq pq-${i.k} sh-pop" style="--d:${(.25 + Math.min(j, 14) * .07).toFixed(2)}s"><span class="pq-i">${ICON[KIND[i.k][0]]}</span><div><em>${PQ[i.k]}</em><b>${esc(i.name)}</b><small>${esc(i.year)} &middot; ${esc(i.ev)}</small></div></div>`).join('')}<div class="pq-more">&hellip;and counting</div></div></div>`;
   // Roboticon banner face, measured off a photo of the real banner: white geometric ROBOTICON with chunky orange gears behind
   // the first and last O, a third gear peeking out above and below the grey "TAMPA BAY" plate, then the year and award in white.
   const rbGear = (cx, cy, R) => {   // 14-tooth gear ring; the white O sits in its hole like on the real banner
@@ -165,7 +165,7 @@
         `<div class="sh-stats">${st.map(([k, l], i) => `<div class="sh-stat sh-pop" style="--d:${(.8 + i * .15).toFixed(2)}s"><b style="font-size:min(6vh,3.6vw)">${esc(R[k])}</b><small>${l}</small></div>`).join('')}</div>` }); }
     if (D.awards.length || team() === '5842') L.push(...awardSlides());
     if (ranks[team()] || D.epa != null || nextMatch()) L.push({ id:'event', html:eventSlide });   // skip it when there's nothing to show yet
-    if (D.season) { const S = D.season, pct = Math.round(S.w / S.played * 100); L.push({ id:'season', html:() => `<div class="sh-kick sh-fade">${S.y} season so far</div><div class="sh-stats">` +
+    if (D.season) { const S = D.season, pct = Math.round(S.w / S.played * 100); L.push({ id:'season', html:() => `<div class="sh-kick sh-fade">${esc(S.y)} season so far</div><div class="sh-stats">` +
       `<div class="sh-stat sh-pop" style="--d:.2s"><b class="cnt" data-to="${S.played}">0</b><small>Matches played</small></div><div class="sh-stat sh-pop" style="--d:.35s"><b class="cnt" data-to="${S.w}">0</b><small>Wins (${pct}%)</small></div>` +
       `<div class="sh-stat sh-pop" style="--d:.5s"><b class="cnt" data-to="${S.hi}">0</b><small>Best alliance score${S.ev ? ' &middot; ' + esc(S.ev) : ''}</small></div></div>` +
       `<div class="sh-name" style="margin-top:4vh;font-size:min(6vh,4vw)">${S.w}&ndash;${S.l}&ndash;${S.t} record</div>` }); }
@@ -402,8 +402,8 @@
     view.innerHTML = `<div class="rv-wrap">
       <div class="rv-bar"><span class="rv-hint">${edit ? 'Fill in what you know. Lists take one point per line. Everything saves as you type and is shared with your team.' : 'Your robot at a glance, for scouts, judges and visitors.'}</span><button type="button" id="rvEdit">${edit ? 'Done' : 'Edit'}</button></div>
       <div class="rv-hero">
-        <div class="rv-photo" style="${ph ? `background-image:url('${bx(ph)}')` : ''}">${ph ? '' : '<div class="rv-nophoto">No robot photo yet</div>'}
-          <div class="rv-id"><small>Team ${bx(n)}${nick ? ' &middot; ' + bx(nick) : ''} &middot; ${seasonYear()}</small>
+        <div class="rv-photo" style="${ph && /^(https?:\/\/|\/(?!\/)|data:image\/)/i.test(ph) ? `background-image:url('${bx(String(ph).replace(/['"()\\\s<>]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0')))}')` : ''}">${ph ? '' : '<div class="rv-nophoto">No robot photo yet</div>'}
+          <div class="rv-id"><small>Team ${bx(n)}${nick ? ' &middot; ' + bx(nick) : ''} &middot; ${bx(seasonYear())}</small>
             <h1>${bx(R.name || 'Our robot')}</h1><input class="rv-in big" data-k="name" placeholder="Robot name" value="${bx(R.name)}">
             <p>${bx(R.tagline)}</p><input class="rv-in" data-k="tagline" placeholder="One line about it, e.g. Fast swerve scorer with a deep climb" value="${bx(R.tagline)}">
             <input class="rv-in" data-k="photo" placeholder="Photo link (leave empty to use your Blue Alliance photo)" value="${bx(R.photo)}"></div></div>
@@ -424,105 +424,13 @@
 })();
 
 
-(() => {
-  const SK = ['frcTracker.v1', 'frcTracker.robot.v1', 'frcTracker.status.v1', 'frcTracker.pick.v1', 'frcTracker.drive.v1', 'frcTracker.show.v1', 'frcChecklist', 'frcBatteries', 'frcBatStyle', 'frcPit.layouts.v1'];
-  const CK = 'frcCloud.v1', BK = 'frcCloud.bak.v1', TBL = 'frc_sync';
-  const rawSet = Storage.prototype.setItem, rawGet = Storage.prototype.getItem;
-  const ls = { get:k => { try { return rawGet.call(localStorage, k); } catch { return null; } }, set:(k, v) => { try { rawSet.call(localStorage, k, v); return true; } catch { return false; } } };
-  const SBX = () => !!window.__remSandbox || ls.get('remSbx.v1') != null;   // the guided demo (onboarding.js) is running on practice data: never sync it
-  let cc = { on:false, url:'', anon:'', code:'', ts:{} };
-  try { cc = Object.assign(cc, JSON.parse(ls.get(CK))); } catch {}
-  const saveCC = () => ls.set(CK, JSON.stringify(cc));
-  const dot = $('cloudDot'), stat = $('cStat');
-  let state = 'off', msg = 'Not connected.', dirty = new Set(), pushT = null, pollT = null, busy = false, lastOk = 0, lastSent = {};
-  const paint = () => {
-    dot.hidden = !cc.on; dot.className = state; $('btnSettings').title = cc.on ? 'Settings (cloud sync: ' + msg + ')' : 'Settings';
-    stat.textContent = cc.on ? msg : 'Not connected.';
-  };
-  const setState = (st, m) => { state = st; msg = m; paint(); };
-  const time = () => new Date().toLocaleTimeString([], { hour:'numeric', minute:'2-digit', second:'2-digit' });
-  const base = () => cc.url.replace(/\/+$/, '') + '/rest/v1/' + TBL;
-  async function api(path, opt = {}) {
-    const ac = new AbortController(), to = setTimeout(() => ac.abort(), 9000);
-    try {
-      const r = await fetch(base() + path, { ...opt, signal:ac.signal, headers:{ apikey:cc.anon, Authorization:'Bearer ' + cc.anon, 'Content-Type':'application/json', ...(opt.headers || {}) } });
-      if (!r.ok) { const t = await r.text().catch(() => ''); throw new Error(r.status + ' ' + (/relation .* does not exist|PGRST205/.test(t) ? 'table missing: run the setup SQL' : t.slice(0, 120))); }
-      return r.status === 204 ? null : await r.json().catch(() => null);
-    } finally { clearTimeout(to); }
-  }
-  const enc = encodeURIComponent;
-
-  // every save of a synced item marks it for upload
-  Storage.prototype.setItem = function (k, v) {
-    rawSet.call(this, k, v);
-    if (this === localStorage && cc.on && SK.includes(k) && !SBX()) { cc.ts[k] = Date.now(); saveCC(); dirty.add(k); clearTimeout(pushT); pushT = setTimeout(push, 700); setState('busy', 'Saving...'); }
-  };
-
-  async function push() {
-    if (!cc.on || !dirty.size || SBX()) return;
-    const keys = [...dirty], rows = [];
-    keys.forEach(k => { const v = ls.get(k); if (v != null) rows.push({ code:cc.code, key:k, value:v, ts:cc.ts[k] || Date.now() }); });
-    try {
-      if (rows.length) await api('?on_conflict=code,key', { method:'POST', headers:{ Prefer:'resolution=merge-duplicates,return=minimal' }, body:JSON.stringify(rows) });
-      keys.forEach(k => dirty.delete(k)); lastOk = Date.now(); setState('ok', 'Synced ' + time());
-    } catch (e) { setState('err', 'Could not upload (' + e.message + '). Will retry.'); }
-  }
-
-  async function pull() {
-    if (!cc.on || busy || SBX()) return; busy = true;
-    try {
-      const rem = await api(`?code=eq.${enc(cc.code)}&select=key,ts`) || [], rmap = {}; rem.forEach(r => { rmap[r.key] = +r.ts; });
-      let changed = [];
-      for (const k of SK) {
-        const r = rmap[k], l = cc.ts[k] || 0;
-        if (r != null && r > l) {
-          const row = ((await api(`?code=eq.${enc(cc.code)}&key=eq.${enc(k)}&select=value,ts`)) || [])[0]; if (!row) continue;
-          const old = ls.get(k);
-          if (old != null && old !== row.value) { let b = {}; try { b = JSON.parse(ls.get(BK)) || {}; } catch {} b[k] = { v:old, at:Date.now() }; ls.set(BK, JSON.stringify(b)); }
-          ls.set(k, row.value); cc.ts[k] = +row.ts; changed.push(k);
-        } else if ((r == null || r < l || (l === 0 && r == null)) && ls.get(k) != null) {
-          if (r == null && !l) cc.ts[k] = Date.now();
-          dirty.add(k);
-        }
-      }
-      saveCC();
-      changed.forEach(k => { try { syncReg[k] && syncReg[k](); } catch {} });
-      if (dirty.size) await push(); else { lastOk = Date.now(); setState('ok', 'Synced ' + time() + (changed.length ? ' (updated from cloud)' : '')); }
-    } catch (e) { setState('err', 'Offline or error: ' + e.message); }
-    finally { busy = false; }
-  }
-  const loop = () => { clearTimeout(pollT); if (!cc.on) return; pollT = setTimeout(async () => { await pull(); loop(); }, document.hidden ? 15000 : 4000); };
-  const start = async () => { setState('busy', 'Connecting...'); await pull(); loop(); };
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && cc.on) pull(); });
-  addEventListener('online', () => { if (cc.on) pull(); });
-
-  // settings UI
-  const SQL = `create table if not exists frc_sync (\n  code text not null,\n  key text not null,\n  value text,\n  ts bigint not null,\n  primary key (code, key)\n);\nalter table frc_sync enable row level security;\ndrop policy if exists "frc open" on frc_sync;\ncreate policy "frc open" on frc_sync for all to anon using (true) with check (true);`;
-  const fill = () => { $('cUrl').value = cc.url; $('cKey').value = cc.anon; $('cCode').value = cc.code; paint(); };
-  new MutationObserver(() => { if ($('dlg').open) fill(); }).observe($('dlg'), { attributes:true, attributeFilter:['open'] });
-  $('cGen').onclick = () => { const a = new Uint8Array(10); crypto.getRandomValues(a); $('cCode').value = 'team' + (cfg.team || '') + '-' + Array.from(a, x => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join(''); };
-  $('cSql').onclick = async () => { try { await navigator.clipboard.writeText(SQL); showToast('Setup SQL copied. Paste it into the Supabase SQL Editor and run it.'); } catch { prompt('Copy this SQL:', SQL); } };
-  $('cConnect').onclick = () => {
-    const url = $('cUrl').value.trim(), anon = $('cKey').value.trim(), code = $('cCode').value.trim();
-    if (!/^https:\/\/[^/]+\.supabase\.(co|in)\/?$/i.test(url)) { stat.textContent = 'Enter the Project URL, like https://abcd1234.supabase.co'; return; }
-    if (anon.length < 20) { stat.textContent = 'Paste the anon public key.'; return; }
-    if (code.length < 8) { stat.textContent = 'The sync code needs at least 8 characters (use "Make one").'; return; }
-    cc = { on:true, url, anon, code, ts:(cc.code === code ? cc.ts : {}) }; saveCC(); dirty.clear(); start();
-  };
-  $('cNow').onclick = () => { if (cc.on) pull(); else stat.textContent = 'Connect first.'; };
-  $('cOff').onclick = () => { cc.on = false; saveCC(); clearTimeout(pollT); setState('off', 'Not connected.'); paint(); };
-  window.cloudInfo = () => ({ on:cc.on, state, msg });
-  $('cJump').onclick = e => { e.preventDefault(); $('cHead').scrollIntoView({ block:'start' }); };
-  paint();
-  if (cc.on) start();
-})();
 // Safe for many windows and many computers: one window per computer talks to the server, saves are merged field by field, and a save is refused (then merged) if someone saved first.
 (() => {
   const UNDOK = 'frcTeam.undo.v1', FPK = 'frcTeam.follow.v1', SESS = 'frcTeam.session.v1', STK = 'frcTeam.st.v1', PREF = 'frcTeam.prefs.v1', BAKK = 'frcTeam.bak.v1', VK = 'frcTeam.view.v1';
-  const TEAM_KEYS = ['frcTracker.live.v1', 'frcTracker.robot.v1', 'frcTracker.status.v1', 'frcTracker.pick.v1', 'frcTracker.drive.v1', 'frcTracker.show.v1', 'frcChecklist', 'frcBatteries', 'frcBatStyle', 'frcPit.layouts.v1', 'frcStaff.v1', 'frcTracker.qrscout.v1', 'frcTracker.scoutApps.v1', 'frcTracker.otherApp.v1', 'frcTracker.pitScout.v1'];
+  const TEAM_KEYS = ['frcTracker.live.v1', 'frcTracker.robot.v1', 'frcTracker.status.v1', 'frcTracker.pick.v1', 'frcTracker.drive.v1', 'frcTracker.show.v1', 'frcChecklist', 'frcBatteries', 'frcBatStyle', 'frcPit.layouts.v1', 'frcStaff.v1', 'frcTracker.qrscout.v1', 'frcTracker.scoutApps.v1', 'frcTracker.otherApp.v1', 'frcTracker.pitScout.v1', 'frcTracker.practice.v1'];
   const ALL = ['__shared', ...TEAM_KEYS];
-  const SHARED_CFG = ['key', 'nexus', 'tpw', 'event', 'greenlight', 'stream', 'features', 'tc1', 'tc2'];   // saved per team; everything else in settings stays on this computer
-  const LABEL = { 'frcTracker.pitScout.v1':'Pit scouting', 'frcTracker.scoutApps.v1':'Scouting apps', 'frcTracker.otherApp.v1':'Imported scouting', 'frcTracker.live.v1':'Pit screen', __shared:'Settings', frcChecklist:'Pit tasks', frcBatteries:'Batteries', frcBatStyle:'Battery view', 'frcTracker.status.v1':'Queue status', 'frcTracker.pick.v1':'Scouting picks', 'frcTracker.drive.v1':'Drive team', 'frcTracker.show.v1':'Showcase', 'frcPit.layouts.v1':'Pit layouts', 'frcStaff.v1':'Schedule board', 'frcTracker.robot.v1':'Robot sheet', 'frcTracker.qrscout.v1':'QRScout entries', __team:'Team Hub tools' };
+  const SHARED_CFG = ['key', 'nexus', 'frcUser', 'frcTok', 'tpw', 'event', 'greenlight', 'stream', 'features', 'tc1', 'tc2'];   // saved per team; everything else in settings stays on this computer
+  const LABEL = { replay:'Event replay', 'frcTracker.practice.v1':'Practice view', 'frcTracker.pitScout.v1':'Pit scouting', 'frcTracker.scoutApps.v1':'Scouting apps', 'frcTracker.otherApp.v1':'Imported scouting', 'frcTracker.live.v1':'Pit screen', __shared:'Settings', frcChecklist:'Checklists', frcBatteries:'Batteries', frcBatStyle:'Battery view', 'frcTracker.status.v1':'Queue status', 'frcTracker.pick.v1':'Scouting picks', 'frcTracker.drive.v1':'Drive team', 'frcTracker.show.v1':'Showcase', 'frcPit.layouts.v1':'Pit layouts', 'frcStaff.v1':'Schedule board', 'frcTracker.robot.v1':'Robot sheet', 'frcTracker.qrscout.v1':'QRScout entries', __team:'Team Hub tools' };
   const rawSet = Storage.prototype.setItem, rawGet = Storage.prototype.getItem;
   const g = k => { try { return rawGet.call(localStorage, k); } catch { return null; } };
   const s = (k, v) => { try { rawSet.call(localStorage, k, v); } catch {} };
@@ -582,7 +490,9 @@
     const raw = k === 'frcBatStyle', b = raw ? {} : P(bs) || {}, c = raw ? {} : P(cs) || {}, out = [], L = (x) => Array.isArray(x) ? x : [];
     const names = x => L(x).filter(e => e && e.id != null);
     try {
+      const newM = !!b.key && b.key !== c.key;   // the match changed since the last save: the ticks from the old one do not count
       if (k === 'frcChecklist') {
+        if (newM) L(b.items).forEach(o => { o.ok = false; });
         L(c.items).forEach(i => { const o = L(b.items).find(x => x.id === i.id); if (!o) out.push('added checklist item ' + lo(i.name)); else if (!!o.ok !== !!i.ok) out.push((i.ok ? 'ticked ' : 'unticked ') + lo(i.name)); else if (o.name !== i.name) out.push('renamed ' + lo(o.name) + ' to ' + lo(i.name)); });
         L(b.items).forEach(o => { if (!L(c.items).some(i => i.id === o.id)) out.push('removed checklist item ' + lo(o.name)); });
         const SL = { fix:'needs fix', hold:'on hold', done:'fixed' };
@@ -624,7 +534,15 @@
         if (sa || sc) { const ql = [...qs].sort((x, y) => x - y); out.push((sa ? 'scouting: placed ' + sa + ' slot' + (sa === 1 ? '' : 's') : '') + (sa && sc ? ', ' : '') + (sc ? (sa ? '' : 'scouting: ') + 'cleared ' + sc + ' slot' + (sc === 1 ? '' : 's') : '') + ' (Qual ' + (ql.length > 3 ? ql[0] + ' to ' + ql[ql.length - 1] : ql.join(', ')) + ')'); }
         if (!eq(b.cfg || {}, c.cfg || {})) out.push('changed the scouting rotation settings');
       } else if (k === 'frcTracker.status.v1') {
-        if (b.v !== c.v) out.push(c.v === 'queue' ? 'marked us as in the queue line' : 'marked us as back at the pit');
+        if ((newM ? 'pit' : b.v) !== c.v) out.push(c.v === 'queue' ? 'marked us as in the queue line' : 'marked us as back at the pit');
+      } else if (k === 'frcTracker.practice.v1') {
+        const V = { ok:'worked', tune:'needs tuning', broke:'broke' }, pn = id => /^pm\d+$/.test(id) ? 'Practice ' + id.slice(2) : id === 'any' ? 'any match' : 'an extra match';
+        Object.keys(Object.assign({}, b, c)).forEach(ev => { const o = b[ev] || {}, n = c[ev] || {}, or = o.res || {}, nr = n.res || {};
+          L(n.tests).forEach(i => { const p = L(o.tests).find(x => x.id === i.id); if (!p) out.push('added test ' + lo(i.txt) + ' for ' + pn(i.m)); else if (!!p.ok !== !!i.ok) out.push((i.ok ? 'finished test ' : 'reopened test ') + lo(i.txt)); else if (p.m !== i.m) out.push('moved test ' + lo(i.txt) + ' to ' + pn(i.m)); else if ((p.who || '') !== (i.who || '')) out.push(i.who ? 'gave test ' + lo(i.txt) + ' to ' + sh(i.who) : 'cleared the person on test ' + lo(i.txt)); });
+          L(o.tests).forEach(p => { if (!L(n.tests).some(i => i.id === p.id)) out.push('removed test ' + lo(p.txt)); });
+          L(n.extra).forEach(i => { if (!L(o.extra).some(x => x.id === i.id)) out.push('added an extra practice match'); });
+          L(o.extra).forEach(p => { if (!L(n.extra).some(i => i.id === p.id)) out.push('removed an extra practice match'); });
+          Object.keys(Object.assign({}, or, nr)).forEach(m => { const x = or[m], y = nr[m]; if (!x && !y) return; if (!y) { if (L(n.extra).some(i => i.id === m) || /^pm/.test(m)) out.push('cleared the result of ' + pn(m)); } else if (!x || x.v !== y.v) out.push('marked ' + pn(m) + ': ' + (V[y.v] || y.v) + (y.note ? ' (' + sh(y.note) + ')' : '')); else if ((x.note || '') !== (y.note || '')) out.push('updated the note on ' + pn(m)); }); });
       } else if (k === 'frcTracker.pick.v1') {
         if ((b.ev || '') !== (c.ev || '') && c.ev) out.push('started a pick list for ' + sh(c.ev));
         [['taken', 'taken', 'not taken'], ['dnp', 'on the do-not-pick list', 'off the do-not-pick list']].forEach(([f, yes, no]) => { const o = b[f] || {}, n = c[f] || {}; Object.keys(Object.assign({}, o, n)).forEach(t => { if (!!o[t] !== !!n[t]) out.push('marked team ' + sh(t).replace(/^frc/, '') + ' ' + (n[t] ? yes : no)); }); });
@@ -653,7 +571,7 @@
         Object.keys(Object.assign({}, b, c)).forEach(e => { if (!(e in b)) out.push('drew a pit layout for ' + sh(e)); else if (!(e in c)) out.push('removed the pit layout for ' + sh(e)); else if (!eq(b[e], c[e])) out.push('changed the pit layout for ' + sh(e)); });
       } else if (k === '__shared') {
         if ((b.event || '') !== (c.event || '')) out.push(fromTo('the event', b.event, c.event));
-        [['key', 'TBA'], ['nexus', 'Nexus'], ['tpw', 'Purple Warehouse']].forEach(([f, n]) => { if ((b[f] || '') !== (c[f] || '')) out.push((c[f] ? 'updated' : 'removed') + ' the ' + n + ' key'); });
+        [['key', 'TBA'], ['nexus', 'Nexus'], ['frcTok', 'FIRST'], ['tpw', 'Purple Warehouse']].forEach(([f, n]) => { if ((b[f] || '') !== (c[f] || '')) out.push((c[f] ? 'updated' : 'removed') + ' the ' + n + ' key'); });
         if ((b.stream || '') !== (c.stream || '')) out.push(c.stream ? fromTo('the livestream', b.stream, c.stream) : 'removed the livestream');
         if ((b.greenlight || '') !== (c.greenlight || '')) out.push(c.greenlight ? 'changed the Green Light link' : 'removed the Green Light link');
         if ((b.tc1 || '') !== (c.tc1 || '') || (b.tc2 || '') !== (c.tc2 || '')) out.push('changed the team colors');
@@ -662,6 +580,8 @@
         FEATURES.forEach(([f, n]) => { if (isOn(fb, f) !== isOn(fc, f)) out.push('turned ' + n + (isOn(fc, f) ? ' on' : ' off')); });
       }
     } catch {}
+    if (!out.length && k === 'frcTracker.practice.v1') return '';
+    if (!out.length && (k === 'frcChecklist' || k === 'frcTracker.status.v1') && b.key !== c.key) return '';   // only the match changed
     if (!out.length) {   // nothing above matched: name the fields that differ instead of a vague line
       const paths = [], walk = (x, y, pre, d) => {
         if (paths.length > 6) return;
@@ -678,7 +598,7 @@
 
   // shared state
   // what a brand-new team's data looks like before anyone edits it, so the very first edits from two computers can still be merged
-  const DEF = { 'frcTracker.qrscout.v1':'{}', 'frcTracker.scoutApps.v1':'{}', 'frcTracker.otherApp.v1':'{}', 'frcTracker.pitScout.v1':'{}', frcChecklist: JSON.stringify({ on:true, lead:2, key:'', items:['Battery', 'Bumpers', 'Radio', 'Code', 'Hardware', 'Pneumatics', 'Drive train'].map((n, i) => ({ id:'i' + i, name:n, ok:false })), issues:[] }) };
+  const DEF = { 'frcTracker.practice.v1':'{}', 'frcTracker.qrscout.v1':'{}', 'frcTracker.scoutApps.v1':'{}', 'frcTracker.otherApp.v1':'{}', 'frcTracker.pitScout.v1':'{}', frcChecklist: JSON.stringify({ on:true, lead:2, key:'', items:['Battery', 'Bumpers', 'Radio', 'Code', 'Hardware', 'Pneumatics', 'Drive train'].map((n, i) => ({ id:'i' + i, name:n, ok:false })), issues:[] }) };
   const sharedNow = () => { const j = P(g(LS) || '{}') || {}, o = {}; SHARED_CFG.forEach(k => { o[k] = j[k] == null ? '' : j[k]; }); return JSON.stringify(o); };
   const getCur = k => k === '__shared' ? sharedNow() : g(k);
   const emptyShared = v => Object.values(P(v) || {}).every(x => !x);
@@ -694,7 +614,7 @@
       if (before !== sharedNow()) { try { syncReg[LS] && syncReg[LS](); } catch {} fillSettings(); }
     } else { s(k, v); try { syncReg[k] && syncReg[k](); } catch {} }
   };
-  const fillSettings = () => { try { if ($('dlg').open) { $('fKey').value = cfg.key || ''; $('fNexus').value = cfg.nexus || ''; $('fStream').value = cfg.stream || ''; $('fGL').value = cfg.greenlight || ''; } } catch {} };
+  const fillSettings = () => { try { if ($('dlg').open) { $('fKey').value = cfg.key || ''; $('fNexus').value = cfg.nexus || ''; $('fFU').value = cfg.frcUser || ''; $('fFT').value = cfg.frcTok || ''; $('fStream').value = cfg.stream || ''; $('fGL').value = cfg.greenlight || ''; } } catch {} };
 
   const call = async (path, opt = {}) => {
     const ac = new AbortController(), to = setTimeout(() => ac.abort(), 12000);
@@ -703,7 +623,7 @@
       const d = await r.json().catch(() => ({}));
       if (r.status === 401 && sess && path !== '/api/login') { signOut(true); throw new Error('Signed out'); }
       if (r.status === 409) return d;
-      if (!r.ok) throw new Error(d.error || ('Error ' + r.status));
+      if (!r.ok) throw Object.assign(new Error(d.error || ('Error ' + r.status)), { status:r.status });
       return d;
     } finally { clearTimeout(to); }
   };
@@ -742,7 +662,7 @@
   dlg.addEventListener('cancel', e => e.preventDefault());
   const showGate = () => { const closeSet = () => { try { if ($('dlg').open) $('dlg').close(); } catch {} }; closeSet(); setTimeout(closeSet, 300); setTimeout(closeSet, 1200); if (!dlg.open) dlg.showModal(); $(sess ? 'lTok' : 'lTeam').focus(); };
   const signOut = (silent, fromOther) => {
-    clearTimeout(pollT); clearTimeout(pushT); const old = sess; sess = null;
+    clearTimeout(pollT); clearTimeout(pushT); const old = sess; sess = null; window.fieldScout?.reset();
     if (!fromOther) { try { localStorage.removeItem(SESS); localStorage.removeItem(STK); } catch {} }
     window.admApply?.(null); S = { team:'', since:0, act:0, k:{} }; lastSig = ''; pit = null; pitKey = '~'; pitReady = false; paintFollow(); window.pitSyncFollow?.();
     if (!silent && old && !fromOther) fetch('/api/logout', { method:'POST', headers:{ authorization:'Bearer ' + old.sid } }).catch(() => {});
@@ -801,6 +721,7 @@
     if (e.key === SESS) { const n = P(e.newValue); if (!n) { if (sess) signOut(true, true); } else if (!sess || n.sid !== sess.sid) location.reload(); return; }
     if (e.key === LS || TEAM_KEYS.includes(e.key)) mark();   // another window here edited something
   });
+  const skNote = (o, n) => { const a = (P(o) || {}).sk, b = (P(n) || {}).sk; return b && b.n && (!a || a.t !== b.t) && Date.now() - b.t < 60000 ? String(b.n) : ''; };
   async function pushKey(k) {
     for (let tries = 0; tries < 4; tries++) {
       const cur = getCur(k); if (cur == null) return;
@@ -810,8 +731,8 @@
       const pu = P(g(UNDOK)) || {}, u = pu[k] && Date.now() - pu[k].at < 60000 ? pu[k] : null;   // this save is an undo of an earlier change
       if (window.pageLockedKey?.(k)) return;   // the page is locked to admins: this device never sends changes to it
       let r;
-      try { r = await call('/api/data', { method:'PUT', body:JSON.stringify({ key:k, value:cur, base:st ? st.ver : 0, note:k === LIVE ? '' : u ? u.note : summarize(k, b0, cur), ...(u ? { undo:u.id } : {}), ...(!st && (b0 || k === '__shared') ? { prev:b0 || JSON.stringify(Object.fromEntries(SHARED_CFG.map(f => [f, '']))) } : {}) }) }); }
-      catch (e) { if (/locked to admins|Only an admin/.test(e.message)) { if (u) { delete pu[k]; s(UNDOK, JSON.stringify(pu)); } return; } throw e; }
+      try { r = await call('/api/data', { method:'PUT', body:JSON.stringify({ key:k, value:cur, base:st ? st.ver : 0, note:k === LIVE ? skNote(b0, cur) : u ? u.note : summarize(k, b0, cur), ...(u ? { undo:u.id } : {}), ...(!st && (b0 || k === '__shared') ? { prev:b0 || JSON.stringify(Object.fromEntries(SHARED_CFG.map(f => [f, '']))) } : {}) }) }); }
+      catch (e) { if (/HTML or script/.test(e.message)) { e.noRetry = true; throw e; } if (/locked to admins|Only an admin/.test(e.message)) { if (u) { delete pu[k]; s(UNDOK, JSON.stringify(pu)); } return; } throw e; }
       if (r.ok) { S.k[k] = { ver:r.ver, base:cur }; if (pu[k]) { delete pu[k]; s(UNDOK, JSON.stringify(pu)); } return; }
       if (r.value == null) { delete S.k[k]; continue; }
       const merged = m3(P(b0), P(getCur(k) || cur), P(r.value), k);   // somebody saved first: keep both sets of changes (re-read: more may have been added while saving)
@@ -825,7 +746,7 @@
   async function cycleNow() {
     if (!sess || !leader || isFam() || BLK()) return;
     try { for (const k of ALL) await pushKey(k); saveS(); setSt('ok'); }
-    catch (e) { if (sess) { setSt('err', 'Could not save to your team (' + e.message + '). Will retry.'); clearTimeout(pushT); pushT = setTimeout(cycle, 8000); } }
+    catch (e) { if (sess && e.noRetry) setSt('err', 'Not saved: ' + e.message + '. Remove the < > text and edit again.'); else if (sess) { setSt('err', 'Could not save to your team (' + e.message + '). Will retry.'); clearTimeout(pushT); pushT = setTimeout(cycle, 8000); } }
   }
   const LIVE = 'frcTracker.live.v1';
   const myRole = () => (window.fanRole?.() === 'family' || window.fanIsOpen?.()) ? 'family' : 'team';
@@ -893,26 +814,43 @@
   addEventListener('pagehide', () => {   // closing a window: send anything unsent
     if (!sess || !leader || isFam() || BLK()) return;
     for (const k of ALL) { const cur = getCur(k), st = S.k[k]; if (cur == null || !st || canon(cur) === canon(st.base) || cur.length > 55000) continue;
-      try { fetch('/api/data', { method:'PUT', keepalive:true, headers:{ 'content-type':'application/json', authorization:'Bearer ' + sess.sid }, body:JSON.stringify({ key:k, value:cur, base:st.ver, note:k === LIVE ? '' : summarize(k, st.base, cur) }) }); } catch {} }
+      try { fetch('/api/data', { method:'PUT', keepalive:true, headers:{ 'content-type':'application/json', authorization:'Bearer ' + sess.sid }, body:JSON.stringify({ key:k, value:cur, base:st.ver, note:k === LIVE ? skNote(st.base, cur) : summarize(k, st.base, cur) }) }); } catch {} }
   });
   if (navigator.locks) navigator.locks.request('frcTeamSync', () => { leader = true; if (sess && document.body.classList.contains('teamlogin')) lead(); return new Promise(() => {}); });
 
   // settings: only a short account line (everything else lives in the Team tab)
-  const head = $('supaBox'), box = document.createElement('div');
+  const head = document.querySelector('#dlg section[data-p="acct"]'), box = document.createElement('div');
   box.id = 'teamBox'; box.hidden = true;
-  box.innerHTML = '<h3 style="margin:10px 0 4px">Team account</h3><div class="hint" id="tAcct"></div><div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" id="tOut">Sign out</button><button type="button" id="tOpen">Open the Team Hub</button></div>';
-  head.parentNode.insertBefore(box, head);
-  const oldBits = [head];
+  box.innerHTML = '<h3 style="margin:10px 0 4px">Team account</h3><div class="hint" id="tAcct"></div><div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" id="tAcctBtn">Account menu</button><button type="button" id="tOpen">Open the Team Hub</button></div>';
+  head.appendChild(box);
   let apiLive = false;   // true once /api/ping says the team database is there (not on the local copy)
-  function setSt(st, m) { const el = $('tStat'); if (el) el.textContent = st === 'ok' ? (leader ? 'Saved to your team ' : 'Synced ') + HM.format(new Date()) : (m || ''); }
+  function setSt(st, m) { const el = $('tStat'), tx = st === 'ok' ? (leader ? 'Saved to your team ' : 'Synced ') + HM.format(new Date()) : (m || ''); if (el) el.textContent = tx; if ($('amSt')) $('amSt').textContent = tx; }
   function paintSettings() {
-    oldBits.forEach(n => { n.hidden = !!sess; }); box.hidden = !sess;
+    box.hidden = !sess;
     if (sess) $('tAcct').textContent = 'Signed in as ' + sess.name + ', team ' + sess.team + (isFam() ? ' (family link: watch only).' : '.');
     $('tOpen').hidden = isFam();
-    const j = document.getElementById('cJump'); if (j) j.hidden = true;
+    paintAcct();
     paintTab();
   }
-  $('tOut').onclick = () => { if (confirm('Sign out on this computer?')) signOut(); };
+  // account menu (top bar): the one place for Sync now and Sign out
+  const acB = $('btnAcct'), acM = $('acctMenu');
+  function closeAcct() { $('acctMenu').hidden = true; $('btnAcct').setAttribute('aria-expanded', 'false'); }
+  function paintAcct() {
+    $('acctWrap').hidden = !sess; if (!sess) { closeAcct(); return; }
+    const nm = sess.name || ''; $('acctName').textContent = nm; $('btnAcct').title = 'Account: ' + nm; $('btnAcct').setAttribute('aria-label', 'Account: ' + nm);
+    $('amName').textContent = nm;
+    $('amSub').textContent = 'Team ' + sess.team + ' \u00b7 ' + (isFam() ? 'Family (read-only)' : window.admRaw?.() ? 'Admin' : 'Member');
+    $('amHub').hidden = isFam() || !window.teamTabOn?.(); $('amSync').hidden = isFam();
+  }
+  function openAcct(focus) { if (!sess) return; paintAcct(); window.closeLook?.(); acM.hidden = false; acB.setAttribute('aria-expanded', 'true'); if (focus) $('amOut').focus(); }
+  acB.onclick = e => { e.stopPropagation(); if (acM.hidden) openAcct(false); else closeAcct(); };
+  document.addEventListener('click', e => { if (!acM.hidden && !e.target.closest('#acctWrap')) closeAcct(); }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !acM.hidden) { closeAcct(); acB.focus(); } });
+  acM.addEventListener('keydown', e => { if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const bs = [...acM.querySelectorAll('button:not([hidden])')], i = bs.indexOf(document.activeElement); if (i < 0) return; e.preventDefault(); bs[(i + (e.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length].focus(); });
+  $('amSync').onclick = () => { if (leader) { setSt('busy', 'Syncing...'); pull().then(() => teamPanel(true)); } else setSt('ok', 'Synced by another window on this computer'); };
+  $('amOut').onclick = () => { closeAcct(); if (confirm('Sign out on this computer?')) signOut(); };
+  $('amHub').onclick = () => { closeAcct(); VIEWS.team(); };
+  $('tAcctBtn').onclick = () => { try { $('dlg').close(); } catch {} openAcct(true); };
   $('tOpen').onclick = () => { try { $('dlg').close(); } catch {} VIEWS.team(); };
 
   // the Team tab
@@ -921,38 +859,30 @@
   const tv = $('teamView'), chip = $('followChip'), meId = () => sess ? sess.name.toLowerCase() : '';
   let invites = [], tOpen = false, pit = null, pitKey = '~', pitReady = false, teamBusy = false, hNew = [], hOld = [], hMore = false, members = [], online = [], fPerson = '', fArea = '';
   tv.innerHTML = `<div class="tm-wrap">
-    <div class="tm-follow" id="tmFollow" hidden></div>
     <div class="tm-grid">
-      <section class="dv-card tm-card" id="tmPit"><h2>Pit screen</h2>
-        <p class="tm-help">Pick the one person whose screen is the pit screen. That screen's event, demo or live mode and demo match are copied by every other signed-in screen, so the whole team sees what the pit sees. With nobody picked, every team screen shares what it shows and family screens follow.</p>
-        <div id="tmPitNow" class="tm-now"></div>
-        <div class="tm-lock" id="tmPitLock" hidden>Admins only: an admin chooses who the pit is, in the Admin tab.</div>
-        <div class="tm-btns" id="tmPitBtns"><button type="button" id="tmImPit" class="pri">I'm the pit</button><button type="button" id="tmNotPit">Stop being the pit</button></div>
-        <div class="tm-set" id="tmPitSetBox"><label for="tmPitSel">Make someone else the pit</label><div class="tm-setrow"><select id="tmPitSel"></select><button type="button" id="tmPitSet">Set</button></div></div>
-        <label class="tm-sw"><input type="checkbox" id="tmFollowSw"><span><b>Follow the pit screen on this device</b><small id="tmFollowNote"></small></span></label>
-      </section>
-      <section class="dv-card tm-card" id="tmOnline"><h2>Who's online</h2>
-        <p class="tm-help">Everyone with the tracker open right now, what tab they are on and when they were last seen. Screens in Family mode are listed separately.</p>
-        <div class="tm-box"><h3>Team members <span id="tmOnTeamN"></span></h3><div id="tmOnTeam"></div></div>
-        <div class="tm-box"><h3>Family mode <span id="tmOnFamN"></span></h3><div id="tmOnFam"></div></div>
-      </section>
-      <section class="dv-card tm-card" id="tmMembers"><h2>Team members</h2>
-        <p class="tm-help">Everyone who has signed in to your team. Admins sign people out or remove them from the Admin tab.</p>
-        <div class="tm-lock" id="tmAdmNote"></div>
+      <div class="tm-col" id="tmColA">
+      <section class="dv-card tm-card" id="tmMembers"><h2>Team <span id="tmOnTeamN"></span></h2>
         <div id="tmMem"></div>
+        <p class="tm-help" id="tmAdmNote"></p>
       </section>
-      <section class="dv-card tm-card tm-wide" id="tmInv" hidden><h2>Family links</h2>
-        <p class="tm-help">Type a name and press Generate. Whoever opens the link is signed in as that name and sees Family view, watch only, with no access token to type. Anyone who has the link can watch as that person, so send it only to them. If a link is lost or shared, revoke it and that person's devices are signed out at once.</p>
+      </div>
+      <div class="tm-col" id="tmColB">
+      <section class="dv-card tm-card" id="tmPhone"><h2>Open on a phone or tablet</h2>
+        <div class="scphone"><p class="tm-help">Scan to open this site on another device, then sign in with your team login. The code is only the web address, so it is safe to show.</p><div>${qrSVG(location.origin + '/')}</div></div>
+      </section>
+      <section class="dv-card tm-card" id="tmInv" hidden><h2>Family links</h2>
+        <p class="tm-help">Makes a watch-only link that opens Family view with no sign-in. Anyone with the link can watch, so send it only to that person. Revoking it signs them out at once.</p>
         <div class="tm-set"><label for="tmInvName">Name</label><div class="tm-setrow"><input type="text" id="tmInvName" maxlength="40" autocomplete="off" autocapitalize="words" placeholder="Grandma Sue" data-lpignore="true" data-1p-ignore="true"><button type="button" id="tmInvGo" class="pri">Generate</button></div></div>
         <div class="tm-msg" id="tmInvMsg" role="status"></div>
         <div id="tmInvList"></div>
       </section>
       <section class="dv-card tm-card" id="tmDevice"><h2>This device</h2>
-        <p class="tm-help">Your changes are saved to your team a moment after you make them. Themes, layouts and screen setup stay on this computer.</p>
+        <p class="tm-help">Changes save to your team by themselves. Themes, layouts and screen setup stay on this device.</p>
         <div class="tm-now" id="tStat"></div>
-        <div class="tm-btns"><button type="button" id="tmSync">Sync now</button><button type="button" id="tmOut">Sign out</button></div>
+        <label class="tm-sw"><input type="checkbox" id="tmFollowSw"><span><b>Follow the pit screen on this device</b><small id="tmFollowNote"></small></span></label>
         <label class="tm-sw"><input type="checkbox" id="tToast"><span><b>Show a message when a teammate changes something</b></span></label>
       </section>
+      </div>
       <section class="dv-card tm-card tm-wide" id="tmHistCard"><h2>Change history</h2>
         <p class="tm-help">Every change your teammates saved, newest first, in plain words. Undo reverts only that one change: anything saved after it stays. History is kept for 7 days, and only the newest 100 changes can be undone.</p>
         <div class="tm-filters"><label>Person<select id="tmFPerson"></select></label><label>Area<select id="tmFArea"></select></label></div>
@@ -963,8 +893,6 @@
     </div></div>`;
   $('tToast').checked = !!prefs.toast;
   $('tToast').onchange = () => { prefs.toast = $('tToast').checked; s(PREF, JSON.stringify(prefs)); };
-  $('tmSync').onclick = () => { if (leader) { setSt('busy', 'Syncing...'); pull().then(() => teamPanel(true)); } else setSt('ok', 'Synced by another window on this computer'); };
-  $('tmOut').onclick = () => { if (confirm('Sign out on this computer?')) signOut(); };
   $('tmFArea').innerHTML = '<option value="">All areas</option>' + Object.keys(LABEL).filter(k => k !== LIVE).map(k => `<option value="${esc(k)}">${esc(LABEL[k])}</option>`).join('');
 
   const paintTab = () => { const b = $('btnTeam'); if (b) b.hidden = !window.teamTabOn() || !feat('team') || isFam(); if (tOpen && !window.teamTabOn()) window.teamSet(false); };
@@ -992,23 +920,14 @@
   function paintFollow() {
     const f = !!(window.followOn?.() && pit && window.teamTabOn()), me = amPit(pit);
     chip.hidden = !f; if (f) chip.textContent = 'Following ' + pit.name + "'s pit screen";
-    const bn = $('tmFollow'); bn.hidden = !f && !me && !(pit && !followPref());
-    if (f) bn.textContent = 'This screen is following ' + pit.name + "'s pit screen: same event, same demo or live mode, same demo match.";
-    else if (me) bn.textContent = "You are the pit. Every other signed-in screen follows this one.";
-    else if (pit) bn.textContent = 'Following is off on this device. This screen keeps showing what you pick. Turn it on below to follow ' + pit.name + "'s pit screen.";
     const sw = $('tmFollowSw'); if (sw) { sw.checked = followPref(); sw.disabled = me && window.fanRole?.() !== 'family'; }
-    const nt = $('tmFollowNote'); if (nt) nt.textContent = me ? 'Not needed: you are the pit.' : pit ? (followPref() ? 'On: this screen copies the pit screen.' : 'Off: this screen keeps showing what you pick.') : 'Takes effect when someone is the pit.';
+    const nt = $('tmFollowNote'); if (nt) nt.textContent = me ? 'Not needed: this is the pit screen.' : pit ? (followPref() ? 'On: this screen copies ' + pit.name + "'s pit screen" + (pit.online === false ? ' (offline now).' : '.') : 'Off: this screen keeps showing what you pick.') : 'Takes effect when someone is the pit.';
   }
   $('tmFollowSw').onchange = () => { s(FPK, $('tmFollowSw').checked ? 'on' : 'off'); paintFollow(); window.pitSyncFollow?.(); };
-  const pitAct = async (method, body) => {
-    const btns = [$('tmImPit'), $('tmNotPit'), $('tmPitSet')]; btns.forEach(b => { b.disabled = true; });
-    try { const d = await call('/api/pit', { method, body:body ? JSON.stringify(body) : undefined }); applyPit(d.pit ? Object.assign({ online:true, seen:Date.now() }, d.pit) : null); await teamPanel(true); }
-    catch (e) { msg('Could not change the pit: ' + e.message); }
-    btns.forEach(b => { b.disabled = false; }); paintTeam();
-  };
-  $('tmImPit').onclick = () => pitAct('PUT', { device:devId() });
-  $('tmNotPit').onclick = () => pitAct('DELETE');
-  $('tmPitSet').onclick = () => { const v = $('tmPitSel').value; if (v === '__none') pitAct('DELETE'); else if (v) pitAct('PUT', v === meId() ? { name_id:v, device:devId() } : { name_id:v }); };
+  // the Admin tab's Pit screen card uses these; choosing yourself pins the pit to this device
+  const pitAct = async (method, body) => { const d = await call('/api/pit', { method, body:body ? JSON.stringify(body) : undefined }); applyPit(d.pit ? Object.assign({ online:true, seen:Date.now() }, d.pit) : null); };
+  window.pitSet = id => pitAct('PUT', id == null || id === meId() ? { name_id:meId(), device:devId() } : { name_id:id });
+  window.pitClear = () => pitAct('DELETE');
   const msg = t => { const m = $('tmMsg'); if (m) m.textContent = t || ''; }, msgTm = msg;
   // family links
   const invMsg = t => { const m = $('tmInvMsg'); if (m) m.textContent = t || ''; };
@@ -1019,7 +938,7 @@
   };
   function paintInv() {
     const el = $('tmInvList'); if (!el) return;
-    el.innerHTML = invites.length ? invites.map(v => `<div class="tm-row tm-mrow"><div><b>${esc(v.name)}</b><span>Made ${esc(new Date(v.created_at).toLocaleDateString([], { month:'short', day:'numeric' }))} by ${esc(v.created_by)} &middot; ${v.last_used_at ? 'last opened ' + ago(v.last_used_at) + ' (' + v.uses + ' time' + (v.uses === 1 ? '' : 's') + ')' : 'not opened yet'}</span></div><span class="tm-mbtns"><button type="button" data-ia="copy" data-id="${v.id}">Copy link</button><button type="button" data-ia="rev" data-id="${v.id}">Revoke</button></span></div>`).join('') : '<div class="tm-empty">No family links yet.</div>';
+    el.innerHTML = invites.length ? invites.map(v => `<div class="tm-row tm-mrow"><div><b>${esc(v.name)}</b><span>Made ${esc(new Date(v.created_at).toLocaleDateString([], { month:'short', day:'numeric' }))} by ${esc(v.created_by)} &middot; ${v.last_used_at ? 'last opened ' + ago(v.last_used_at) + ' (' + v.uses + ' time' + (v.uses === 1 ? '' : 's') + ')' : 'not opened yet'}</span></div><span class="tm-mbtns"><button type="button" data-ia="copy" data-id="${esc(v.id)}">Copy link</button><button type="button" data-ia="rev" data-id="${esc(v.id)}">Revoke</button></span></div>`).join('') : '<div class="tm-empty">No family links yet.</div>';
   }
   $('tmInvList').onclick = async e => {
     const b = e.target.closest('button[data-ia]'); if (!b) return; const v = invites.find(x => String(x.id) === b.dataset.id); if (!v) return;
@@ -1041,38 +960,34 @@
   $('tmInvName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); invGen(); } });
 
   // painting
-  const liveNote = () => {
+  const liveNote = window.pitLiveNote = () => {
     const L = P(g(LIVE)); if (!L || !L.ev || !pit || L.by !== pit.name_id) return '';
     return L.demo ? 'Showing demo mode: ' + L.ev + ', match ' + (Math.max(0, +L.step || 0) + 1) : 'Showing the live event ' + L.ev;
   };
   function paintTeam() {
-    const me = meId(), isP = amPit(pit);
-    $('tmPitNow').innerHTML = pit
-      ? `<b>${esc(pit.name)}${pit.name_id === me ? ' (you)' : ''}</b> is the pit screen, since ${esc(HM.format(new Date(pit.set_at)))} (${ago(pit.set_at)}).<br>${pit.online ? 'Their screen is online now.' : 'Their screen is offline' + (pit.seen ? ', last seen ' + ago(pit.seen) : '') + '. Other screens keep showing the last thing it sent.'}${liveNote() ? '<br>' + esc(liveNote()) + '.' : ''}`
-      : 'Nobody is the pit right now.';
+    const me = meId();
+    paintFollow();
     const adm = !!window.isAdminEff?.();
-    $('tmPitBtns').hidden = !adm; $('tmPitSetBox').hidden = !adm; $('tmPitLock').hidden = adm; $('tmInv').hidden = !adm;
-    $('tmImPit').disabled = isP; $('tmNotPit').disabled = !isP;
-    const sel = $('tmPitSel'), cur = sel.value;
-    sel.innerHTML = '<option value="">Choose a person...</option>' + (pit ? '<option value="__none">Nobody (clear the pit)</option>' : '') + members.filter(m => !pit || m.name_id !== pit.name_id).map(m => `<option value="${esc(m.name_id)}">${esc(m.name)}${m.name_id === me ? ' (you)' : ''}${online.some(o => o.name.toLowerCase() === m.name_id && o.role === 'team') ? ' - online' : ''}</option>`).join('');
-    if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
-    const isAdm = id => !!(members.find(x => x.name_id === id) || {}).admin;
-    const row = o => `<div class="tm-row"><b>${esc(o.name)}${o.name.toLowerCase() === me ? ' (you)' : ''}</b>${pit && o.name.toLowerCase() === pit.name_id && o.role === 'team' ? ' <span class="tm-badge">PIT</span>' : ''}${isAdm(o.name.toLowerCase()) ? ' <span class="tm-badge tm-adm">Admin</span>' : ''}<span>${o.role === 'family' ? 'Family view' : o.view ? 'on ' + esc(o.view) : 'online'} &middot; ${ago(o.seen)}</span></div>`;
-    const tm = online.filter(o => o.role !== 'family'), fm = online.filter(o => o.role === 'family');
-    $('tmOnTeam').innerHTML = tm.length ? tm.map(row).join('') : '<div class="tm-empty">Nobody on a team screen.</div>';
-    $('tmOnFam').innerHTML = fm.length ? fm.map(row).join('') : '<div class="tm-empty">Nobody in family mode.</div>';
-    $('tmOnTeamN').textContent = tm.length ? '(' + tm.length + ')' : ''; $('tmOnFamN').textContent = fm.length ? '(' + fm.length + ')' : '';
-    $('tmMem').innerHTML = members.length ? members.map(m => { const you = m.name_id === me;
-      return `<div class="tm-row tm-mrow"><div><div class="tm-nm"><b>${esc(m.name)}${you ? ' (you)' : ''}</b>${pit && m.name_id === pit.name_id ? '<span class="tm-badge">PIT</span>' : ''}${m.admin ? '<span class="tm-badge tm-adm">Admin</span>' : ''}</div><span>Last seen ${ago(m.last_seen)} &middot; ${m.devices} device${m.devices === 1 ? '' : 's'} signed in</span></div></div>`; }).join('') : '<div class="tm-empty">Nobody yet.</div>';
+    $('tmInv').hidden = !adm;
+    { const c = $(adm ? 'tmColA' : 'tmColB'), ph = $('tmPhone'); if (ph.parentNode !== c) { if (adm) c.append(ph); else c.prepend(ph); } }   // members have no Family links card, so this keeps the two columns even
+    // one list: online people first, then everyone else by when they were last here; Family view screens go last
+    const tm = new Map(online.filter(o => o.role !== 'family').map(o => [o.name.toLowerCase(), o])), fm = online.filter(o => o.role === 'family');
+    const all = members.concat([...tm.values()].filter(o => !members.some(m => m.name_id === o.name.toLowerCase())).map(o => ({ name_id:o.name.toLowerCase(), name:o.name, last_seen:o.seen })));
+    all.sort((a, b) => tm.has(b.name_id) - tm.has(a.name_id) || (tm.has(a.name_id) ? a.name.localeCompare(b.name) : b.last_seen - a.last_seen));
+    const prow = (name, id, on, right, badges) => `<div class="tm-p${on ? ' on' : ''}"><i></i><span class="tm-nm"><b>${esc(name)}${id === me ? ' (you)' : ''}</b>${badges}</span><span class="tm-where">${right}</span></div>`;
+    $('tmOnTeamN').textContent = tm.size + ' online';
+    $('tmMem').innerHTML = (all.length ? all.map(m => { const o = tm.get(m.name_id);
+      return prow(m.name, m.name_id, !!o, o ? (o.view ? 'On ' + esc(o.view) : 'Online') : 'Last seen ' + ago(m.last_seen), (pit && m.name_id === pit.name_id ? '<span class="tm-badge">PIT</span>' : '') + (m.admin ? '<span class="tm-badge tm-adm">Admin</span>' : '')); }).join('') : '<div class="tm-empty">Nobody yet.</div>')
+      + fm.map(o => prow(o.name, o.name.toLowerCase(), true, 'Watching Family view', '')).join('');
     // filters keep what is picked
     const pn = [...new Set(hNew.concat(hOld).map(r => r.name))].sort((a, b) => a.localeCompare(b)), fp = $('tmFPerson');
     fp.innerHTML = '<option value="">Everyone</option>' + pn.map(n => `<option value="${esc(n.toLowerCase())}">${esc(n)}</option>`).join(''); fp.value = pn.some(n => n.toLowerCase() === fPerson) ? fPerson : '';
     const rows = hNew.concat(hOld).filter(r => (!fPerson || r.name.toLowerCase() === fPerson) && (!fArea || r.k === fArea));
     $('tmHist').innerHTML = rows.length ? rows.map(r => {
-      const lab = LABEL[r.k] || 'Other', txt0 = r.text.replace(/^(Pit screen|Settings|Checklist|Pit tasks|Batteries|Battery view|Queue status|Scouting picks|Drive team|Match prep|Showcase|Pit layouts|Robot sheet|Team tools|Team Hub tools): /, ''),
+      const lab = LABEL[r.k] || 'Other', txt0 = r.text.replace(/^(Event replay|Pit screen|Settings|Checklist|Checklists|Pit tasks|Batteries|Battery view|Queue status|Scouting picks|Drive team|Match prep|Showcase|Pit layouts|Robot sheet|Team tools|Team Hub tools): /, ''),
         txt = /^made a change$/.test(txt0) ? 'Changed something here (this older entry has no details saved).' : txt0;
       return `<div class="tm-h"><div class="tm-hmain"><div class="tm-hwho"><b>${esc(r.name)}</b><span class="tm-area">${esc(lab)}</span><span class="tm-when" title="${esc(new Date(r.ts).toLocaleString())}">${ago(r.ts)}</span></div><div class="tm-htxt">${esc(txt)}</div></div>`
-        + (r.undone ? `<span class="tm-mute">Undone by ${esc(r.undone)}</span>` : r.undoable && (adm || r.mine) ? `<button type="button" data-a="undo" data-id="${r.id}">Undo</button>` : r.undoable ? '<span class="tm-mute">Only an admin can undo this</span>' : '<span class="tm-mute">Cannot be undone</span>') + '</div>'; }).join('')
+        + (r.undone ? `<span class="tm-mute">Undone by ${esc(r.undone)}</span>` : r.undoable && (adm || r.mine) ? `<button type="button" data-a="undo" data-id="${esc(r.id)}">Undo</button>` : r.undoable ? '<span class="tm-mute">Only an admin can undo this</span>' : '<span class="tm-mute">Cannot be undone</span>') + '</div>'; }).join('')
       : `<div class="tm-empty">${hNew.length || hOld.length ? 'No changes match those filters.' : 'No changes yet.'}</div>`;
     $('tmMore').hidden = !hMore;
   }
@@ -1256,13 +1171,14 @@
   // The pit person's screens publish what they're showing (event, team, demo match); every other signed-in screen copies it so the whole team stays in step.
   // With nobody picked as the pit, any team screen publishes and family screens follow (the original behaviour).
   const pinfo = () => window.pitInfo ? window.pitInfo() : { on:false };
-  window.pubLive = () => {
+  window.pubLive = sk => {   // sk: one line for the team's activity (matches skipped in a replay)
     if (role() === 'family' || demo.follow || window.followOn?.()) return;   // a screen that copies the pit never publishes
     const P = pinfo();
     if (P.on && (!P.ready || (P.pit && !P.isPit))) return;   // somebody else is the pit (or we don't know yet): only the pit's screens publish
     const L = { team:String(cfg.team || ''), demo:!!cfg.demo, ev:(cfg.demo ? cfg.demoEvent : cfg.event) || '', step:cfg.demo ? demo.step : 0, real:cfg.demoReal !== false, by:P.on ? P.me : '' };
     let old = null; try { old = JSON.parse(localStorage.getItem(LIVE) || 'null'); } catch {}
-    if (old && old.team === L.team && old.demo === L.demo && old.ev === L.ev && old.step === L.step && old.real === L.real && (old.by || '') === L.by) return;
+    if (sk) L.sk = { t:Date.now(), n:sk }; else if (old && old.sk) L.sk = old.sk;
+    if (!sk && old && old.team === L.team && old.demo === L.demo && old.ev === L.ev && old.step === L.step && old.real === L.real && (old.by || '') === L.by) return;
     if (!L.ev) return;
     try { localStorage.setItem(LIVE, JSON.stringify(Object.assign(L, { at:Date.now() }))); } catch {}
   };
@@ -1286,7 +1202,7 @@
         const fresh = !demo.follow || !cfg.demo || cfg.demoEvent !== L.ev || !demo.matches;
         cfg.demo = true; cfg.demoEvent = L.ev; demo.follow = true; clearInterval(timer); $('demoHdr').hidden = true;
         if (fresh) { eventInfo = null; demo.matches = null; ranks = {}; nx = null; await demoStart(); }
-        cfg.demoReal = L.real !== false; demo.step = Math.min(demo.matches.length, Math.max(0, +L.step || 0)); clearTimeout(demo.to);
+        cfg.demoReal = L.real !== false; demo.want = +L.step || 0; demoClamp(demo.want); clearTimeout(demo.to);
         demoBuild(); render(); demoStatus();
       } else {
         const fresh = cfg.demo || demo.follow || cfg.event !== L.ev;
@@ -1334,6 +1250,7 @@
     wd40:'<svg viewBox="0 0 34 80"><rect x="3" y="12" width="28" height="66" rx="4" fill="#1f4fa3" stroke="#0b2a66" stroke-width="1.5"/><rect x="3" y="30" width="28" height="26" fill="#f2c400"/><text x="17" y="48" font-size="10" font-weight="900" text-anchor="middle" fill="#0b2a66" font-family="Arial">WD-40</text><rect x="9" y="4" width="16" height="9" rx="2" fill="#1f4fa3"/><rect x="14" y="0" width="5" height="5" fill="#c8261e"/><path d="M19 2L33 -6" stroke="#c8261e" stroke-width="2"/></svg>',
     duck:'<svg viewBox="0 0 34 28"><ellipse cx="18" cy="19" rx="14" ry="8" fill="#ffd12e" stroke="#a07c00"/><circle cx="11" cy="10" r="7" fill="#ffd12e" stroke="#a07c00"/><circle cx="9" cy="8" r="1.6" fill="#111"/><path d="M3 11l-3 1 3 2z" fill="#ff8a00"/></svg>',
     banana:'<svg viewBox="0 0 60 30"><path d="M4 8c10 18 38 20 52 6-2 12-34 18-52-6z" fill="#ffe14d" stroke="#9a7d00" stroke-width="1.5"/><path d="M56 14l3-2" stroke="#5a4a00" stroke-width="3"/></svg>',
+    nicos:'<svg viewBox="0 0 120 90" role="img" aria-label="Nico\'s Pizza"><defs><filter id="nicoF" x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise" baseFrequency=".32" numOctaves="3" seed="8"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 -9 0 0 6.2"/></filter><mask id="nicoM"><rect width="120" height="90" filter="url(#nicoF)"/></mask></defs><ellipse cx="93" cy="66" rx="20" ry="15" fill="#a86c28" opacity=".3"/><ellipse cx="22" cy="30" rx="11" ry="9" fill="#a86c28" opacity=".24"/><g mask="url(#nicoM)" fill="#c8261e" opacity=".85"><path d="M44 5Q60 -2 76 5L74 10Q60 4 46 10Z"/><path fill-rule="evenodd" d="M47 12Q60 7 73 12L60 33ZM56 14a3 3 0 1 0 .1 0ZM65 15a2.6 2.6 0 1 0 .1 0ZM60 22a2.4 2.4 0 1 0 .1 0Z"/><g font-family="Impact,Arial Black,sans-serif" text-anchor="middle"><text x="60" y="62" font-size="33" textLength="104" lengthAdjust="spacingAndGlyphs">NICO\'S</text><text x="60" y="82" font-size="17" textLength="58" lengthAdjust="spacingAndGlyphs">PIZZA</text></g><path d="M6 71H26V73.500H6ZM6 76H26V78.500H6ZM94 71H114V73.500H94ZM94 76H114V78.500H94Z"/></g></svg>',
     bigHammer:'<svg viewBox="0 0 120 120"><rect x="56" y="30" width="12" height="88" rx="5" fill="#a86a32" stroke="#5a3415" stroke-width="2"/><rect x="30" y="10" width="64" height="26" rx="3" fill="#7d8188" stroke="#3a3c40" stroke-width="2"/></svg>'
   };
   const el = (host, cls, css, html) => { const d = document.createElement('div'); d.className = 'tdec ' + cls; d.style.cssText = css; if (html) d.innerHTML = html; host.appendChild(d); return d; };
@@ -1350,7 +1267,7 @@
       ['.chk .cksec', 'p', 'left:6%;top:-2px;width:88%;height:16px', S.level]],
     ri3d:[
       ['#nextCard', 't', 'left:-14px;top:8px;width:70px;transform:rotate(-38deg);--tc:#9a9a96'], ['#nextCard', 't', 'right:-16px;bottom:10px;width:78px;transform:rotate(-30deg);--tc:#9a9a96'], ['#nextCard', 'z', 'left:30%;top:4px;width:60px;transform:rotate(3deg)'],
-      ['#curCard', 'n', 'right:8px;top:8px;transform:rotate(5deg)', 'chassis v3<br>(pizza box)<br>DO NOT EAT'], ['#curCard', 'g', 'left:6px;top:6px'], ['#curCard', 'g', 'left:14px;bottom:8px;transform:scale(.8)'],
+      ['#curCard', 'p print', 'right:8px;top:6px;width:104px;height:78px;transform:rotate(5deg)', S.nicos], ['#curCard', 'g', 'left:6px;top:6px'], ['#curCard', 'g', 'left:14px;bottom:8px;transform:scale(.8)'],
       ['#teamsCard', 'z', 'left:14px;top:5px;width:46px;transform:rotate(-6deg)'], ['#teamsCard', 'z', 'right:30px;top:6px;width:46px;transform:rotate(5deg)'], ['#teamsCard', 'p', 'right:6px;bottom:4px;width:52px;height:26px;transform:rotate(-12deg)', S.banana],
       ['.banner', 'e', 'left:14%;top:14%'], ['.banner', 'e', 'left:calc(14% + 26px);top:14%;transform:scale(1.25)'], ['.banner', 't', 'right:-10px;top:6px;width:64px;transform:rotate(36deg);--tc:#9a9a96'], ['.banner', 't', 'right:-6px;top:10px;width:64px;transform:rotate(-44deg);--tc:#9a9a96'],
       ['#nxNews', 'g', 'left:-6px;top:50%;margin-top:-9px'], ['#nxNews', 'g', 'right:-4px;top:30%;transform:scale(.7)'],
@@ -1361,10 +1278,13 @@
   let cur = '', timer = null, eyeH = null;
   const hosts = () => [...document.querySelectorAll('#nextCard,#curCard,#teamsCard,.banner,#nxNews,.chk .cksec,.sc-card,.cksec,.dv-card')];
   // RI3D layer: tape, bolts, clips, wires and flex wheels that hang over the edges of the boxes onto the floor
+  const FLEX = { green:['#7fdc88', '#3f9f4b', '#3f9f4b'], red:['#e54a45', '#8f1a1a', '#8f1a1a'], black:['#4b4c51', '#0e0e10', '#1c1c1f'] };   // rim and spokes, outline, pockets
   const RIS = {
     bolt:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#b9bcc2" stroke="#55585e" stroke-width="1.5"/><polygon points="12,5 18,8.5 18,15.5 12,19 6,15.5 6,8.5" fill="#8d9097" stroke="#45474c"/><circle cx="12" cy="12" r="2.5" fill="#55585e"/></svg>',
     clip:'<svg viewBox="0 0 30 34"><path d="M5 12h20v20H5z" fill="#151515"/><path d="M8 12L4 2M22 12l4-10" stroke="#c4c7cc" stroke-width="2" fill="none"/><path d="M3 2h4M23 2h4" stroke="#c4c7cc" stroke-width="2"/></svg>',
-    wheel:c => `<svg viewBox="0 0 60 60"><g class="spin">${Array.from({ length:8 }, (_, i) => `<path d="M30 30 L${(30 + 27 * Math.cos(i * Math.PI / 4 - .25)).toFixed(1)} ${(30 + 27 * Math.sin(i * Math.PI / 4 - .25)).toFixed(1)} Q${(30 + 30 * Math.cos(i * Math.PI / 4 + .15)).toFixed(1)} ${(30 + 30 * Math.sin(i * Math.PI / 4 + .15)).toFixed(1)} ${(30 + 22 * Math.cos(i * Math.PI / 4 + .45)).toFixed(1)} ${(30 + 22 * Math.sin(i * Math.PI / 4 + .45)).toFixed(1)}Z" fill="${c}" stroke="rgba(0,0,0,.35)" stroke-width="1"/>`).join('')}<circle cx="30" cy="30" r="13" fill="${c}" stroke="rgba(0,0,0,.4)"/><circle cx="30" cy="30" r="6" fill="#d9dadc" stroke="#555"/><polygon points="30,26.5 33,28.2 33,31.8 30,33.5 27,31.8 27,28.2" fill="#666"/></g></svg>`,
+    // a flex wheel seen straight on: thin rim, ten spokes, black hex hub. One flat picture, so spinning it costs next to nothing.
+    wheel:k => { const [face, edge, pocket] = FLEX[k], sp = Array.from({ length:10 }, (_, i) => { const a = i * Math.PI / 5, p = r => (50 + r * Math.cos(a)).toFixed(1) + ' ' + (50 + r * Math.sin(a)).toFixed(1); return `M${p(14)}L${p(44)}`; }).join('');
+      return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45.5" fill="${pocket}" stroke="${face}" stroke-width="7"/><path d="${sp}" stroke="${face}" stroke-width="4.6"/><circle cx="50" cy="50" r="49.3" fill="none" stroke="${edge}" stroke-width="1.2"/><circle cx="50" cy="50" r="17" fill="${face}"/><circle cx="50" cy="50" r="13" fill="#1d1d1f"/><polygon points="50,41.5 57.4,45.7 57.4,54.3 50,58.5 42.6,54.3 42.6,45.7" fill="#050506" stroke="#55555a" stroke-width="1.2"/></svg>`; },
     wire:(a, b) => { const p = `M2 10 C 30 ${R(-14, 30).toFixed(0)}, 50 ${R(-10, 34).toFixed(0)}, 78 ${R(4, 22).toFixed(0)}`;
       return `<svg viewBox="0 0 100 40"><path d="${p}" stroke="${a}" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M2 16 C 26 ${R(0, 36).toFixed(0)}, 46 ${R(0, 40).toFixed(0)}, 70 ${R(16, 34).toFixed(0)}" stroke="${b}" stroke-width="5" fill="none" stroke-linecap="round"/>
         <g stroke="#d9902f" stroke-width="1.3" stroke-linecap="round"><path d="M78 12l9 -5M78 13l11 1M78 14l8 7M78 12l6 -9"/><path d="M70 25l8 -3M70 26l10 4M70 27l5 8"/></g><circle class="spark" cx="88" cy="10" r="3" fill="#fff6a0"/></svg>`; }
@@ -1402,7 +1322,7 @@
       d.innerHTML = RIS.wire(Math.random() < .5 ? '#d62b23' : '#1b1b1b', Math.random() < .5 ? '#1b1b1b' : '#d8c21f'); items.push({ d, c:'r', kind:'wire', opts:['r', 'b', 'l'].sort(() => Math.random() - .5) });
     }
     if (h.id === 'teamsCard' || h.id === 'nxNews' || (big(h) && Math.random() < .5) || (!small && Math.random() < .1)) {   // some boxes are clearly a drivetrain
-      const col = ['#3cb043', '#2f6fe0', '#f28c1c', '#2f6fe0'][Math.floor(Math.random() * 4)], s = h.offsetHeight < 90 ? 34 : 50;
+      const wc = Math.random(), col = wc < .7 ? 'green' : wc < .85 ? 'red' : 'black', s = h.offsetHeight < 90 ? 42 : 60;
       ['wl', 'wr'].forEach(c => { const d = document.createElement('div'); d.className = 'tdec ri p wheel'; d.style.width = d.style.height = s + 'px'; d.innerHTML = RIS.wheel(col); items.push({ d, c, kind:'wheel' }); });
     }
     const cont = scroller(h), L = layerFor(cont); items.forEach(i => L.appendChild(i.d)); items.cont = cont;
@@ -1496,7 +1416,7 @@
     for (const [sel, kind, css, html] of PLAN[want]) {
       const h = document.querySelector(sel); if (!h) continue;
       if (getComputedStyle(h).position === 'static') h.style.position = 'relative';
-      if (kind === 'p') el(h, 'p', css, html);
+      if (kind[0] === 'p') el(h, kind, css, html);
       else if (kind === 't') el(h, 'tape', css);
       else if (kind === 'z') el(h, 'ziptie', css);
       else if (kind === 'g') el(h, 'glue', css);

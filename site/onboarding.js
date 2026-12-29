@@ -69,7 +69,7 @@
     try {
       if (typeof cfg !== 'undefined' && cfg && (cfg.event || cfg.key)) return false;
       if (!ckDefault(P(lsGet('frcChecklist')))) return false;
-      return ['frcBatteries', 'frcStaff.v1', 'frcTracker.drive.v1', 'frcTracker.show.v1', 'frcTracker.robot.v1', 'frcPit.layouts.v1', 'frcTracker.pick.v1', 'frcTracker.qrscout.v1', 'frcTracker.scoutApps.v1', 'frcTracker.otherApp.v1', 'frcTracker.pitScout.v1'].every(k => emptyVal(lsGet(k)));
+      return ['frcBatteries', 'frcStaff.v1', 'frcTracker.drive.v1', 'frcTracker.show.v1', 'frcTracker.robot.v1', 'frcPit.layouts.v1', 'frcTracker.pick.v1', 'frcTracker.qrscout.v1', 'frcTracker.scoutApps.v1', 'frcTracker.otherApp.v1', 'frcTracker.pitScout.v1', 'frcTracker.practice.v1'].every(k => emptyVal(lsGet(k)));
     } catch { return false; }
   }
   const rowEmpty = r => r.key === 'frcChecklist' ? ckDefault(P(r.value)) : r.key === 'frcTracker.live.v1' ? true : emptyVal(r.value);
@@ -245,8 +245,8 @@
         { h:'Your Match Tracker', p:'This is the screen you leave up in the pit. It shows what is coming, where you should be, and what needs doing. Everything here is practice data from a made-up event, so click freely. We will point at each part.', btn:'Let\u2019s go' },
         { h:'Your next match', p:'The big box is your next match: its number, the time, and how many matches away it is. You will use this box in a moment.', t:'#nextCard', btn:'Next' },
         { h:'Countdown and queue timer', p:'Under the match number you get the time, the matches left, and when to head to the queue. The box fills as queue time gets close and flashes when it is time to go.', t:() => [$q('#ourTime'), $q('#ourAway'), $q('#ourQueue')].filter(Boolean), u:true, btn:'Next' },
-        { h:'Alliance color and teams', p:'Red or blue, and your station. Below it are your partners and opponents, with their event rank in front of each number. When your color changes, the tracker tells you to swap bumpers.', t:() => [$q('#banner'), $q('#teamsCard')].filter(Boolean), btn:'Next' },
-        { h:'Say you are in the queue', p:'Click the match box to switch from <b>At pit</b> to <b>Queuing</b>. The lights below it show At pit, Queuing and In match, so the whole team can see where you are.', t:'#nextCard', lock:'tracker', ok:() => lamp().indexOf('QUEUING') >= 0,
+        { h:'Alliance color and teams', p:'The top of this box shows red or blue, and your station. Below it are your partners and opponents, with their event rank in front of each number. When your color changes, the tracker tells you to swap bumpers.', t:'#teamsCard', btn:'Next' },
+        { h:'Say you are in the queue', p:'Click the match box to switch from <b>At pit</b> to <b>Queuing</b>. The light below it shows At pit, Queuing or In match, so the whole team can see where you are.', t:'#nextCard', lock:'tracker', ok:() => lamp().indexOf('QUEUING') >= 0,
           hint:{ path:() => [$q('#nextCard')] } },
         { h:'Watch it turn into In match', p:'In a real event this flips by itself when your match goes on the field. In practice mode, press <b>Play to our match</b> (or the \u25B6 button in the top bar) to move the replay forward.', t:() => [$q('#nextCard'), $q('#demoHdr')].filter(Boolean),
           ok:() => lamp().indexOf('IN MATCH') >= 0, act:[{ label:'Play to our match', fn:playTo }] },
@@ -254,7 +254,7 @@
         { h:'Announcements', p:'Field announcements, reminders and parts requests slide through this strip. These are practice messages.', t:'#nxNews', opt:true, btn:'Next' },
         { h:'The pit checklist', p:'Every red box is a job to finish before you queue. Tap one to turn it green. The boxes start over each match, and fix-list items sit underneath.', t:'#chk', lock:'tasks', opt:true, watch:() => $$('#chk .ckb.grn').length },
         { h:'The livestream', p:'The event stream plays here. Paste your stream link in Settings and it shows up.', t:'#stream', opt:true, btn:'Next', enter:() => {} },
-        { h:'Make it look like you', p:'Open the <b>Look</b> menu at the top.', t:'#btnLook', ok:() => { const m = $q('#lookMenu'); return !!m && !m.hidden; } },
+        { h:'Make it look like you', p:'Open the <b>Appearance</b> menu at the top.', t:'#btnLook', ok:() => { const m = $q('#lookMenu'); return !!m && !m.hidden; } },
         { h:'Themes, layout and text size', p:'Pick a theme and your team colors, switch light or dark, change the layout, and make the text bigger for a TV across the room. Try a few, they apply instantly and stay on this device. Press Next when you are done.', t:() => [$q('#lookMenu'), ...document.querySelectorAll('[role=listbox]')], btn:'Next', live:true, u:true, leave:() => { try { const m = $q('#lookMenu'); if (m && !m.hidden) $q('#btnLook').click(); } catch {} } },
         { h:'Settings, refresh and fullscreen', p:'<b>Settings</b> holds your team\u2019s API key, event and stream. <b>Refresh</b> reloads the data, and <b>Fullscreen</b> hides everything else for the pit TV.', t:() => [$q('#btnRefresh'), $q('#btnSettings'), $q('#btnFS')].filter(Boolean), u:true, btn:'Next' }
       ] },
@@ -337,11 +337,11 @@
         { h:'Read the status', p:'The robot card shows which battery is on the robot and for how long. Down the page the rankings star the best battery to grab next, using resistance and match voltage.', t:'#btRobot', btn:'Next' }
       ] },
 
-    { id:'tasks', name:'Pit Tasks', blurb:'Checklist, fix list and reminders for the pit.', avail:() => tabOn('#btnChk'),
+    { id:'tasks', name:'Checklists', blurb:'Checklist, fix list and reminders for the pit.', avail:() => tabOn('#btnChk'),
       open:() => { goTab('#btnChk'); },
       ready:() => !!$q('#ckView .sc-card'),
       steps:[
-        { h:'Pit Tasks', p:'Your pre-match checklist, fix list and reminders live here. The checklist feeds the red and green boxes on the Match Tracker.', t:'#ckView .ck-wrap', btn:'Next' },
+        { h:'Checklists', p:'Your pre-match checklist, fix list and reminders live here. The checklist feeds the red and green boxes on the Match Tracker.', t:'#ckView .ck-wrap', btn:'Next' },
         { h:'Track a fix', p:'Press an issue\u2019s status button to cycle <b>needs fix</b>, <b>on hold</b> and <b>fixed</b>. Fixed items disappear after three minutes.', t:() => $q('#ckView .ck-st'), lock:'tasks', watch:() => (ckd().issues || []).map(i => i.st).join() },
         { h:'Reminders', p:'Reminders show on the Match Tracker from 20 minutes before they are due. Use them for judging, inspection, photos or team meetings.', t:() => { const c = $$('#ckView .sc-card'); return c[2] || c[c.length - 1]; }, btn:'Next' }
       ] },
@@ -357,7 +357,7 @@
       ] }
   ];
   const tabOn = sel => { const b = $q(sel); return !!b && !b.hidden; };
-  const LEARNED = { match:'read the Match Tracker', data:'read the Data tab', pit:'found a pit', sched:'planned people and dragged names onto the board', bat:'logged batteries', tasks:'used Pit Tasks', create:'added new items' };
+  const LEARNED = { match:'read the Match Tracker', data:'read the Data tab', pit:'found a pit', sched:'planned people and dragged names onto the board', bat:'logged batteries', tasks:'used Checklists', create:'added new items' };
 
   // ENGINE
   let layer = null, shade = null, tip = null, ghost = null, mk1 = null, mk2 = null, hl = [];   // hl: holes {ring, guard, c, t, g}
@@ -546,7 +546,7 @@
     const av = CHAPTERS.filter(c => c.avail());
     set(barHtml() + '<div class="ob-step"><span>All done</span></div><h3>You\u2019re all set</h3><p>Here is what you tried: ' + (av.map(c => LEARNED[c.id]).filter(Boolean).join(', ') || 'the whole app') + '. Everything you did was practice. When you press Done, the practice data goes away and your own comes back exactly as it was.</p>' +
       '<div class="ob-learn">' + av.map(c => '<span>&#10003; ' + esc(c.name) + '</span>').join('') + '</div>' +
-      '<p class="ob-sm">You can run this tour again any time with the <b>?</b> button at the top.</p>' +
+      '<p class="ob-sm">You can run this tour again any time: press <b>?</b> at the top, then Try the demo.</p>' +
       '<div class="ob-row"><span class="ob-lk"><button type="button" class="ob-skip ob-replay">Replay the tour</button></span><button type="button" class="ob-b ob-go">Done</button></div>');
     tip.querySelector('.ob-replay').onclick = () => { doneSet = {}; showMenu(true); };
     const go = tip.querySelector('.ob-go'); go.onclick = () => endDemo(); go.focus({ preventScroll:true });
@@ -675,7 +675,7 @@
     inner.innerHTML = '<h1>Welcome to Royal Event Monitor, ' + esc(m.name) + '!</h1><p class="ob-sub">Your team&#39;s pit, matches and scouting in one place. How would you like to start?</p>' +
       '<div class="ob-cards"><button type="button" class="ob-card" id="obSkip"><b>I know what I&#39;m doing already!</b><span>Jump straight in with no setup. Your team&#39;s data loads right away and you won&#39;t see this again.</span></button>' +
       '<button type="button" class="ob-card ob-pri" id="obTour"><b>Show me around</b><span>A hands-on tour with practice data: the Match Tracker, Data, Pit Map, scheduling with drag and drop, batteries and more. Nothing you do touches your team&#39;s real data.</span></button></div>' +
-      '<p class="ob-foot">You can run the tour any time later with the <b>?</b> button at the top.</p>';
+      '<p class="ob-foot">You can run the tour any time later: press <b>?</b> at the top, then Try the demo.</p>';
     inner.querySelector('#obSkip').onclick = () => { markSeen(m); closeWelcome(w); release(); };
     inner.querySelector('#obTour').onclick = () => startDemo();
     inner.querySelector('#obTour').focus();
@@ -683,10 +683,15 @@
 
   // launch buttons
   function addButtons() {
-    const tools = $q('#toolbar .tools'), gear = $q('#btnSettings');
-    if (tools && gear && !$q('#btnTour')) {
-      const b = el('button', 'iconbtn', '?'); b.id = 'btnTour'; b.type = 'button'; b.title = 'Take the tour (practice data)'; b.setAttribute('aria-label', 'Take the tour'); b.style.fontWeight = '700';
-      b.onclick = () => startDemo(); tools.insertBefore(b, gear);
+    const hb = $q('#btnTour'), hm = $q('#helpMenu');   // the ? button: report bugs, GitHub, demo
+    if (hb && !hb.dataset.on) {
+      hb.dataset.on = '1';
+      const shut = () => { hm.hidden = true; hb.setAttribute('aria-expanded', 'false'); }, items = () => [...hm.querySelectorAll('a, button')];
+      hb.onclick = () => { if (!hm.hidden) { shut(); return; } if (window.closeLook) window.closeLook(); hm.hidden = false; hb.setAttribute('aria-expanded', 'true'); };
+      hm.addEventListener('click', e => { const it = e.target.closest('a, button'); if (!it) return; shut(); if (it.id === 'hmDemo') startDemo(); });
+      document.addEventListener('click', e => { if (!hm.hidden && !e.target.closest('#helpWrap')) shut(); }, true);
+      document.addEventListener('keydown', e => { if (e.key === 'Escape' && !hm.hidden) { shut(); hb.focus(); } });
+      hm.addEventListener('keydown', e => { if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const bs = items(), k = bs.indexOf(document.activeElement); if (k < 0) return; e.preventDefault(); bs[(k + (e.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length].focus(); });
     }
     const role = $q('#roleSeg');
     if (role && !$q('#tourBtn2')) {

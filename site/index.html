@@ -15,11 +15,11 @@
     <button class="viewtab" id="btnPit" role="tab" data-view="pit" type="button" title="Pit map (M)">Pit Map</button>
     <button class="viewtab" id="btnScout" role="tab" data-view="scout" type="button" title="Data (C)">Data</button>
     <button class="viewtab" id="btnDrive" role="tab" data-view="drive" type="button" title="Schedule (D)">Schedule</button>
-    <button class="viewtab" id="btnChk" role="tab" data-view="chk" type="button" title="Pit tasks: pre-match checklist, fix list and reminders">Pit Tasks</button>
+    <button class="viewtab" id="btnChk" role="tab" data-view="chk" type="button" title="Checklists: pre-match checklist, fix list and reminders">Checklists</button>
     <button class="viewtab" id="btnBat" role="tab" data-view="bat" type="button">Batteries</button>
     <button class="viewtab" id="btnBot" role="tab" data-view="bot" type="button" title="Robot stats (R)">Robot Stats</button>
     <button class="viewtab" id="btnShow" role="tab" data-view="show" type="button" title="Team showcase (W)">Showcase</button>
-    <button class="viewtab" id="btnTeam" role="tab" data-view="team" type="button" title="Team Hub: pit screen, who is online, change history (U)" hidden>Team Hub</button>
+    <button class="viewtab" id="btnTeam" role="tab" data-view="team" type="button" title="Team Hub: who is online, members, change history (U)" hidden>Team Hub</button>
     <button class="viewtab" id="btnAdmin" role="tab" data-view="admin" type="button" title="Admin tools: admin key, page locks, members, undo" hidden>Admin</button>
     <!-- More tabs: add <button class="viewtab" role="tab" data-view="name"> here and a handler in VIEWS (script). -->
   </nav>
@@ -27,9 +27,6 @@
   <div class="titlebox ctx-match">
     <h1 id="title">Royal Event Monitor</h1>
     <a class="status" id="nxLink" href="https://frc.nexus" target="_blank" rel="noopener" title="Queue data from Nexus" hidden>Nexus &#8599;</a>
-  </div>
-  <div class="titlebox ctx-scout" hidden>
-    <h1 id="scTitle">Data</h1>
   </div>
   <div class="titlebox ctx-pit" hidden>
     <h1 id="pitTitle">Pit Map</h1>
@@ -50,17 +47,17 @@
 
   <span class="demohdr" id="demoHdr" hidden>
     <button data-demo="-1" title="Previous match (P)" aria-label="Previous match">&#9664;</button>
+    <span class="demopick"><button type="button" id="demoBtn" aria-haspopup="true" aria-expanded="false" aria-controls="demoMenu"><span class="tag" id="demoTag"></span></button>
+      <span class="menu demomenu" id="demoMenu" role="menu" aria-label="Replay" hidden><button type="button" data-demo="0" role="menuitem">Restart replay</button><button type="button" id="demoPrac" role="menuitem" hidden>Go to practice day</button><button type="button" id="btnYT" role="menuitem">Open on YouTube</button></span></span>
     <button data-demo="1" title="Next match (N)" aria-label="Next match">&#9654;</button>
-    <button data-demo="0" title="Restart replay" aria-label="Restart replay"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4v16"/><path d="M19 5v14L9 12z"/></svg></button>
-    <button id="btnYT" title="Open this replay on YouTube">YT</button>
-    <span class="tag" id="demoTag" title="Now playing in demo mode"></span>
   </span>
 
+  <button type="button" id="sbtn" class="iconbtn" hidden></button>
   <div class="tools">
+    <button id="btnPrac" type="button" title="Tests, inspection and our practice matches" hidden>Practice view</button>
     <button id="btnGL" title="Open FIRST Green Light (G)" hidden>Green Light</button>
-    <div id="edgeLights" aria-hidden="true"><i class="t"></i><i class="r"></i><i class="b"></i><i class="l"></i></div>
     <div class="menuwrap">
-      <button id="btnLook" type="button" aria-haspopup="true" aria-expanded="false" title="Theme, style and layout">Look &#9662;</button>
+      <button id="btnLook" type="button" aria-haspopup="true" aria-expanded="false" title="Appearance: theme, style and layout">Appearance &#9662;</button>
       <div class="menu" id="lookMenu" hidden>
         <label for="thBtn">Theme</label><div class="thpick" id="thPick"><select id="sTheme" hidden></select><button type="button" id="thBtn" aria-haspopup="listbox"></button><div id="thList" role="listbox" hidden></div></div>
         <label class="tcrow">Team colors</label><div class="tcrow tcpick"><input type="color" id="sTc1" title="Main color"><input type="color" id="sTc2" title="Highlight color"><span>Main, highlight</span></div>
@@ -73,16 +70,22 @@
         <label>Family view</label><button type="button" id="fanBtn" title="Plain-words screen for parents' TVs and phones (V)">Open family view</button>
         <div class="grp" id="fanLayRow"><label for="sFan">Family layout</label><select id="sFan" title="Where the stream goes in family view (L key while it is open)"></select></div>
         <label for="sWords">Words</label><select id="sWords"><option value="short">Short (Qual 12)</option><option value="long">Full (Qualification 12)</option></select>
+        <label for="sHelp">Help text</label><select id="sHelp" title="The small explanations under headings and settings"><option value="on">Show</option><option value="off">Hide</option></select>
+        <div class="grp barrow"><label for="sBar">Hide top bar</label><select id="sBar" title="When hidden, move the mouse to the top edge to bring it back"><option value="match">Match Tracker only</option><option value="all">On every tab</option><option value="none">Never</option></select></div>
         <div class="grp" id="layGrp"><label for="sLayout" id="layLab">Layout</label><select id="sLayout" title="Layout of the tab you are on (L key)"></select></div>
+        <div class="grp" id="leGrp" hidden><label for="leBtn">Custom layout</label><button type="button" id="leBtn" title="Move, resize, hide and add boxes on the tab you are on. Saved on this screen only.">Edit this tab's layout</button></div>
+        <div class="grp ctx-match"><label for="sIdle" class="wrapl">When we aren't playing, show</label><select id="sIdle" title="What takes the place of the stream until our team is up. Saved on this screen only."></select></div>
         <div class="grp ctx-match"><label for="sSize">Stream size</label><select id="sSize"></select></div>
-        <div class="grp ctx-pit" hidden><select id="sLook" hidden><option value="detailed">Themed</option></select>
-          <label for="sIcon">Icons</label><select id="sIcon"><option value="logo">Team logos</option><option value="photo">Robot photos</option></select>
-          <label for="sTile">Tiles</label><select id="sTile"><option value="stack">Logo, number, name</option><option value="big">Big logo and number</option><option value="text">Number and name</option><option value="corner">Logo in corner</option></select>
-          <label for="cOpp">Opponents</label><input type="checkbox" id="cOpp"></div>
       </div>
     </div>
     <button id="btnRefresh" class="iconbtn" title="Refresh" aria-label="Refresh"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
-    <button id="btnSettings" class="iconbtn" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><i id="cloudDot" hidden></i></button>
+    <div class="acctwrap" id="helpWrap"><button id="btnTour" type="button" class="iconbtn" style="font-weight:700" aria-haspopup="true" aria-expanded="false" aria-controls="helpMenu" title="Help" aria-label="Help">?</button><div class="menu acctmenu" id="helpMenu" role="menu" aria-label="Help" hidden><div class="am-name">Help</div><div class="am-btns">
+      <a href="https://discord.gg/tEu3U94MjV" target="_blank" rel="noopener" role="menuitem"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M20.32 4.37A19.8 19.8 0 0 0 15.43 2.85a.07.07 0 0 0-.08.04c-.21.38-.45.87-.61 1.26a18.3 18.3 0 0 0-5.49 0 12.6 12.6 0 0 0-.62-1.26.08.08 0 0 0-.08-.04A19.7 19.7 0 0 0 3.68 4.37a.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.06 19.9 19.9 0 0 0 5.99 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.23-2a.08.08 0 0 0-.04-.1 13.1 13.1 0 0 1-1.87-.9.08.08 0 0 1 0-.13l.37-.29a.07.07 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.07.07 0 0 1 .08.01l.37.29a.08.08 0 0 1 0 .13c-.6.35-1.22.65-1.87.9a.08.08 0 0 0-.04.1c.36.7.77 1.37 1.23 2a.08.08 0 0 0 .08.03 19.8 19.8 0 0 0 6-3.03.08.08 0 0 0 .03-.05c.5-5.18-.84-9.67-3.55-13.66a.06.06 0 0 0-.03-.03zM8.02 15.33c-1.18 0-2.16-1.09-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.33-.96 2.42-2.16 2.42zm7.97 0c-1.18 0-2.16-1.09-2.16-2.42s.95-2.42 2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.33-.95 2.42-2.16 2.42z"/></svg><span><b>Report bugs</b><small>Opens our Discord</small></span></a>
+      <a href="https://github.com/dexter-jones/royaleventmonitor" target="_blank" rel="noopener" role="menuitem"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.37-3.87-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.69 1.25 3.35.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.59.23 2.76.11 3.05.74.81 1.18 1.83 1.18 3.09 0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg><span><b>GitHub</b><small>See the code</small></span></a>
+      <button type="button" id="hmDemo" role="menuitem"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg><span><b>Try the demo</b><small>A guided tour on practice data</small></span></button>
+    </div></div></div>
+    <button id="btnSettings" class="iconbtn" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    <div class="acctwrap" id="acctWrap" hidden><button id="btnAcct" type="button" class="acctbtn" aria-haspopup="true" aria-expanded="false" aria-controls="acctMenu" title="Account" aria-label="Account"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg><span id="acctName"></span></button><div class="menu acctmenu" id="acctMenu" role="menu" aria-label="Account" hidden><div class="am-name" id="amName"></div><div class="am-sub" id="amSub"></div><div class="am-st" id="amSt" role="status"></div><div class="am-btns"><button type="button" id="amSync" role="menuitem">Sync now</button><button type="button" id="amHub" role="menuitem">Open the Team Hub</button><button type="button" id="amOut" role="menuitem">Sign out</button></div></div></div>
     <button id="btnFS" class="iconbtn" title="Fullscreen (F)" aria-label="Fullscreen"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></button>
   </div>
 </header>
@@ -93,6 +96,8 @@
 <div id="scIdent" hidden><div class="box"><div class="num"></div><div class="lbl"></div><div class="pick"></div></div></div>
 <button id="hdrHandle" type="button" title="Show menu" aria-label="Show menu"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
 
+<section id="pracView" hidden aria-label="Practice view"></section>
+<button id="pvPill" type="button" hidden>Practice view</button>
 <main id="main">
   <div class="stream" id="stream"><div class="empty">Open Settings to add an API key, event, team number and stream.</div></div>
   <a class="ph-watch" id="phWatch" target="_blank" rel="noopener" hidden><i>&#9654;</i><b>Watch in the YouTube app</b></a>
@@ -156,7 +161,7 @@
           <label title="Lowest battery voltage during a match (from the Driver Station log). Optional.">Lowest V in a match <input id="qF" inputmode="decimal" placeholder="optional"></label>
           <button id="btSave" class="pri" type="button">Save check</button>
         </div>
-        <div class="bt-hint" id="batMsg">Tap a battery name, type what the Beak shows, press Enter to move to the next box. Blank boxes are skipped. Resistance: .017 or 17 both work.</div>
+        <div class="bt-hint helptx" id="batMsg">Tap a battery name, type what the Beak shows, press Enter to move to the next box. Blank boxes are skipped. Resistance: .017 or 17 both work.</div>
       </div>
       <div class="sc-card grow bt-sec bt-sec-robot" id="btRobot"></div>
     </div>
@@ -318,7 +323,7 @@
   :host([data-style="broadcast"]) .card { border:0; border-top:.35em solid var(--accent); border-radius:0; clip-path:polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px)); }
   :host([data-style="broadcast"]) .big, :host([data-style="broadcast"]) .tn, :host([data-style="broadcast"]) .pn { font-style:italic; }
   #sheetBtn, #toMap { display:none; }
-  /* per-tab layouts (Look menu > Layout); the phone layout below ignores them */
+  /* per-tab layouts (Appearance menu > Layout); the phone layout below ignores them */
   @media (min-width:821px) {
     :host([data-lay="sideleft"]) main { flex-direction:row-reverse; }
     :host([data-lay="sideleft"]) #side { border-left:0; border-right:1px solid var(--line); }
@@ -341,7 +346,82 @@
     #list { padding:8px; } #list .grid { grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); }
     #msg { padding:12px; } #msg .box { border-radius:0; padding:14px; } #msg button { min-height:44px; }
   }
+  /* pitmap parts mode */
+  :host { --py:var(--parts-yellow,#ffd23f); --pyi:var(--parts-yellow-ink,#1b1500); }
+  .pbar { flex:none; position:sticky; top:0; z-index:6; display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:6px 10px; background:var(--panel); color:var(--text); border-bottom:1px solid var(--line); }
+  .pbar .pbt { flex:1 1 220px; min-width:0; display:flex; flex-direction:column; }
+  .pbar #pitTitle { font-size:14px; font-weight:800; overflow-wrap:anywhere; }
+  .pbar #pitStatus { font-size:11px; color:var(--mute); overflow-wrap:anywhere; }
+  .pbar button, .pbar #find { min-height:36px; }
+  .pbar #find { flex:0 1 180px; min-width:0; }
+  #bOpt { display:none; }
+  .popt { display:inline-flex; flex-wrap:wrap; align-items:center; gap:6px 12px; }
+  .popt label, .popp { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:700; white-space:nowrap; cursor:pointer; }
+  .popt select { min-height:36px; max-width:100%; padding:4px 8px; font:inherit; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; }
+  .popp input { width:18px; height:18px; margin:0; accent-color:var(--accent); }
+  :host([data-mode="parts"]) .popp { visibility:hidden; }   /* that mode never highlights opponents; its space stays so nothing else in the bar moves */
+  .pseg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .pseg button { border-radius:0; border:0; }
+  .pseg button + button { border-left:1px solid var(--line); }
+  .pseg button[aria-checked="true"] { background:var(--accent); color:var(--accent-text); }
+  .pseg button#mParts[aria-checked="true"] { background:var(--py); color:var(--pyi); }
+  .pbadge { display:inline-block; margin-left:6px; padding:0 6px; border-radius:99px; background:var(--py); color:var(--pyi); font-size:11px; font-weight:900; }
+  #mParts[aria-checked="true"] .pbadge { background:var(--pyi); color:var(--py); }
+  .pbadge[hidden] { display:none; }
+  :host([data-mode="parts"]) #nextCard, :host([data-mode="parts"]) #selCard, :host([data-mode="parts"]) #legCard { display:none; }
+  :host(:not([data-mode="parts"])) #partsCard { display:none; }
+  .rqr { display:none; fill:none; stroke:var(--py); stroke-width:5; pointer-events:none; }
+  .pitg.rq .rqr { display:block; animation:rqpulse 1.8s ease-in-out infinite; }
+  .pitg.rq .pit { fill:var(--py); stroke:var(--pyi); stroke-width:4; stroke-dasharray:none; opacity:1; }
+  .pitg.rq text { fill:var(--pyi); }
+  .pitg.rq.us .pit { fill:var(--us); stroke:#fff; }
+  .pitg.rq.us text { fill:#fff; }
+  .pitg.rq.ph text { fill:#fff !important; }
+  @keyframes rqpulse { 50% { stroke-opacity:.3; } }
+  @media (prefers-reduced-motion:reduce) { .pitg.rq .rqr, .pitg.us .pit { animation:none; } }
+  #partsCard h3 { margin:0 0 6px; }
+  .prq { margin-top:6px; border:2px solid var(--line); border-radius:min(var(--radius,14px),10px); background:color-mix(in srgb, var(--text) 6%, transparent); }
+  .prq.sel, .prq.open { border-color:var(--py); }
+  .prh { display:grid; grid-template-columns:auto 1fr auto; gap:2px 8px; align-items:baseline; width:100%; text-align:left; background:transparent; color:var(--text); border:0; padding:8px 10px; min-height:44px; white-space:normal; }
+  .prq.open .prh { background:color-mix(in srgb, var(--py) 22%, transparent); }
+  .prh .tn { font-weight:900; } .prh .nm { font-size:12px; min-width:0; overflow-wrap:anywhere; } .prh .ad { font-weight:900; font-size:12px; color:var(--accent); }
+  .prh .pt { grid-column:1/-1; font-size:13px; overflow-wrap:anywhere; } .prh .pg { grid-column:1/-1; font-size:11px; color:var(--mute); }
+  .prh:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+  .prp { padding:6px 10px 10px; font-size:13px; } .prp[hidden] { display:none; }
+  .prp .ptxt { white-space:pre-wrap; overflow-wrap:anywhere; }
+  .pchips { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
+  .pchips span { background:var(--py); color:var(--pyi); border-radius:99px; padding:2px 8px; font-size:12px; font-weight:800; overflow-wrap:anywhere; }
+  .pnote { margin:0 0 6px; padding:8px 10px; border:2px dashed var(--line); border-radius:8px; font-size:13px; overflow-wrap:anywhere; }
+  @media (max-width:820px) {
+    .pbar { top:var(--toolbar-h,0px); padding:6px 8px; gap:6px; }
+    .pbar .pbt { display:none; }
+    .pbar button, .pbar #find { min-height:44px; }
+    .pbar #find { flex:1 1 130px; }
+    #bOpt { display:block; } #bOpt[aria-expanded="true"] { background:var(--accent); color:var(--accent-text); }
+    .popt { flex:1 1 100%; order:9; } #bOpt[aria-expanded="false"] + .popt { display:none; } .popt select, .popt label, .popp { min-height:44px; }
+    .pseg.mode { flex:1 1 100%; order:8; } .popp { order:1; } .pseg.mode button { flex:1; }
+    #mapWrap { height:calc(100dvh - var(--toolbar-h,0px) - var(--pbar-h,0px)); }
+  }
 </style>
+
+<div class="pbar" id="pbar" role="toolbar" aria-label="Pit Map tools">
+  <span class="pseg mode" role="radiogroup" aria-label="Pit Map mode">
+    <button type="button" id="mScout" role="radio" aria-checked="true" title="Scouting view (E switches)">Scouting</button><button type="button" id="mParts" role="radio" aria-checked="false" title="Part requests view (E switches)">Part requests<span class="pbadge" id="mBadge" hidden></span></button>
+  </span>
+  <div class="pbt"><b id="pitTitle">Pit Map</b><span id="pitStatus"></span></div>
+  <input id="find" type="text" placeholder="Find team # or name" aria-label="Find team by number or name" autocomplete="off">
+  <button type="button" id="bUs" title="Zoom to our pit">Find us</button>
+  <span class="pseg">
+    <button type="button" id="bOut" title="Zoom out" aria-label="Zoom out">&minus;</button><button type="button" id="bIn" title="Zoom in" aria-label="Zoom in">+</button><button type="button" id="bFit" title="Show the whole map">Fit</button>
+  </span>
+  <button type="button" id="bOpt" aria-expanded="false" aria-controls="popt" title="Icons and tiles">Options</button>
+  <span class="popt" id="popt">
+    <select id="sLook" hidden><option value="detailed">Themed</option></select>
+    <label>Icons <select id="sIcon" title="What each pit shows"><option value="logo">Team logos</option><option value="photo">Robot photos</option></select></label>
+    <label>Tiles <select id="sTile" title="How each pit is laid out"><option value="stack">Logo, number, name</option><option value="big">Big logo and number</option><option value="text">Number and name</option><option value="corner">Logo in corner</option></select></label>
+  </span>
+  <label class="popp" title="Highlight our opponents in the next match"><input type="checkbox" id="cOpp"> Show opponents</label>
+</div>
 
 <main>
   <section id="mapWrap">
@@ -358,7 +438,8 @@
     <button type="button" id="toMap">&#9650; Back to the map</button>
     <div class="card" id="nextCard"></div>
     <div class="card" id="selCard"></div>
-    <div class="card"><h3>Legend</h3>
+    <div class="card" id="partsCard"></div>
+    <div class="card" id="legCard"><h3>Legend</h3>
       <div class="legend"><span><i class="us"></i>Our pit</span><span><i class="other"></i>Other team</span>
         <span><i class="red"></i>Red partner</span><span><i class="blue"></i>Blue partner</span>
         <span><i class="oppred"></i>Red opponent</span><span><i class="oppblue"></i>Blue opponent</span></div>
@@ -369,6 +450,8 @@
 </template>
 
 <div id="pitHost"></div>
+<!-- keep this outside the top bar: a hidden or tilted bar would drag the lights along with it -->
+<div id="edgeLights" popover="manual" aria-hidden="true"><i class="t"></i><i class="r"></i><i class="b"></i><i class="l"></i></div>
 <div id="toast" hidden role="alert" title="Click to dismiss"></div>
 <dialog id="roleDlg" aria-label="How are you using this?"><h2 style="margin:0 0 4px">How are you using this?</h2><p class="rl-sub">Pick one. You can change it later in Settings, under Account.</p>
   <div class="rl-opts"><button type="button" data-role="team"><b>I'm on the team</b><span>All the pit tools: match tracker, batteries, checklist, scouting and more.</span></button>
@@ -431,7 +514,7 @@
         <div><label>Start at match #</label><input id="fStart" inputmode="numeric" value="1"></div>
       </div>
       <div class="row"><label class="demoreal"><span class="dr-t"><b>Real event schedule</b><small>Everything uses the replayed event's actual match times and days: countdowns, the clock, and the Drive, Pit and Scouting boards. Off: times are made up from the current time.</small></span><span class="sw"><input type="checkbox" id="fDemoReal" role="switch" checked><i></i></span></label></div>
-      <details class="how"><summary>How demo mode works</summary>It plays each match's replay video, then moves to the next one. Refresh restarts it. If the team wasn't at that event, it follows a team that was, and rankings shown are the final ones. Prev / Next / Restart are in the top bar.</details>
+      <details class="how"><summary>How demo mode works</summary>It plays each match's replay video, then moves to the next one. Refresh restarts it. If the team wasn't at that event, it follows a team that was, and rankings shown are the final ones. Previous and next are in the top bar. Click the match name there to restart or open YouTube.</details>
       </div>
       <div class="row" style="margin-top:6px">
         <div class="m-live"><label>Check for updates every (seconds)</label><input id="fPoll" inputmode="numeric" value="30"></div>
@@ -445,58 +528,38 @@
       <label>Nexus API key (optional)</label>
       <input id="fNexus" type="text" class="secret" data-lpignore="true" data-1p-ignore="true" data-form-type="other" spellcheck="false" autocapitalize="off" placeholder="Paste Nexus key" autocomplete="off">
       <details class="how"><summary>What is it for?</summary>Live queue status and official pit maps. Free at frc.nexus/api.</details>
-      <div class="hint">Purple Warehouse and other scouting apps are set up in the Data tab, under Choose data sources.</div>
+      <label for="fFU">FIRST API login (optional)</label>
+      <div class="row"><div><input id="fFU" type="text" data-lpignore="true" data-1p-ignore="true" data-form-type="other" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="FIRST username" aria-label="FIRST username"></div>
+      <div><input id="fFT" type="text" class="secret" data-lpignore="true" data-1p-ignore="true" data-form-type="other" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Paste FIRST token" aria-label="FIRST token"></div></div>
+      <div class="hint" id="fFStat" role="status"></div>
+      <details class="how"><summary>What is it for?</summary>Practice match schedules, including practice day in demo mode. FIRST emails you a username and token when you <a href="https://frc-events.firstinspires.org/services/API" target="_blank" rel="noopener">sign up for free</a>.</details>
+      <div class="hint helptx">Purple Warehouse and other scouting apps are set up in the Data tab, under Choose data sources.</div>
     </section>
     <section data-p="features" hidden>
-      <p class="sc-intro">Turn off the parts your team doesn't use. Turned-off features disappear from the tabs and the Match Tracker. Nothing is deleted, so turning one back on brings everything back. When you're signed in, this applies to your whole team.</p>
+      <p class="sc-intro helptx">Turn off the parts your team doesn't use. Turned-off features disappear from the tabs and the Match Tracker. Nothing is deleted, so turning one back on brings everything back. When you're signed in, this applies to your whole team.</p>
       <div class="feats" id="featList"></div>
     </section>
     <section data-p="screens" hidden>
-      <p class="sc-intro">To use more than one monitor, open the tracker in a browser window on each one. While this tab is open, every window shows its screen number in big type, so you can tell them apart.</p>
-      <label>How many screens</label>
-      <div class="seg2" id="scN" role="radiogroup"><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button><button type="button" data-n="4">4</button></div>
+      <p class="sc-intro helptx">To use more than one monitor, open the tracker in a browser window on each one. While this tab is open, every window shows its screen number in big type, so you can tell them apart.</p>
+      <div class="scTop"><div><label>How many screens</label>
+      <div class="seg2" id="scN" role="radiogroup"><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button><button type="button" data-n="4">4</button><button type="button" data-n="5">5</button><button type="button" data-n="6">6</button></div></div>
+        <div id="scEdge"><label>Edge lights</label><button type="button" id="sTest" title="Flashes the orange head-to-queue lights on every screen for 8 seconds">Test on all screens</button></div></div>
       <div class="scwall" id="scWall"></div>
       <div class="hint" id="scHint"></div>
       <div id="scDet" class="scdet"></div>
       <div id="scMore">
-        <label>Line the screens up at</label>
-        <div class="seg2" id="scAl" role="radiogroup"><button type="button" data-a="top">Top</button><button type="button" data-a="center">Middle</button><button type="button" data-a="bottom">Bottom</button></div>
-        <label>Edge lights</label>
-        <button type="button" id="sTest">Test on all screens</button>
-        <div class="hint">The orange "head to queue" lights skip the sides where two screens touch.</div>
+        <div class="hint helptx">The orange "head to queue" lights skip the sides where two screens touch.</div>
       </div>
-      <div class="scphone" id="scPhone" hidden><div><b>Open on a phone or tablet</b><span>Scan with the camera to open this tracker on another device. Sign in there with your team login.</span></div><div id="scPhoneQr"></div></div>
     </section>
     <section data-p="keybinds" hidden>
-      <div class="hint">Hover, tap or focus a key to see what it does. Highlighted keys do something; dashed ones only work in one view.</div>
-      <div class="hint kbphone">Keys need a physical keyboard. This map is only a guide on phones.</div>
+      <div class="hint helptx">Hover, tap or focus a key to see what it does. Highlighted keys do something; dashed ones only work in one view.</div>
+      <div class="hint kbphone helptx">Keys need a physical keyboard. This map is only a guide on phones.</div>
       <div id="kbWrap" class="kbwrap"></div>
       <div id="kbInfo" class="kbinfo" aria-live="polite">Point at a key.</div>
-      <div id="kbNotes" class="hint"></div>
+      <div id="kbNotes" class="hint helptx"></div>
     </section>
     <section data-p="acct" hidden>
       <label>This device</label><div class="roleseg" id="roleSeg"><button type="button" data-role="team">Team member (all the pit tools)</button><button type="button" data-role="family">Family &amp; friends (simple view)</button></div>
-      <a href="#" id="cJump" hidden></a>
-      <details id="supaBox" class="supa">
-        <summary>Sync with your own database (Supabase)</summary>
-        <h3 id="cHead" style="margin:10px 0 4px">Cloud sync (use on any computer)</h3>
-  <div class="hint">Saves every setting and all your data (settings, queue status, batteries, checklist, drive team, scouting picks, pit layouts) to a free Supabase database, so every computer with the same sync code stays up to date. Keep the sync code private. It is the only thing protecting your data.</div>
-  <div class="row">
-    <div style="flex:2"><label>Supabase project URL</label><input id="cUrl" placeholder="https://abcd1234.supabase.co" autocomplete="off"></div>
-    <div style="flex:2"><label>Supabase anon (public) key</label><input id="cKey" type="text" class="secret" data-lpignore="true" data-1p-ignore="true" data-form-type="other" spellcheck="false" autocapitalize="off" placeholder="eyJ..." autocomplete="off"></div>
-  </div>
-  <label>Team sync code (same on every computer)</label>
-  <div style="display:flex;gap:8px"><input id="cCode" placeholder="e.g. myteam-k3p9x7q2m8" autocomplete="off" style="flex:1"><button type="button" id="cGen">Make one</button></div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-    <button type="button" id="cConnect" style="border-color:var(--accent)">Connect &amp; sync</button>
-    <button type="button" id="cNow">Sync now</button>
-    <button type="button" id="cOff">Disconnect</button>
-    <button type="button" id="cSql">Copy setup SQL</button>
-  </div>
-  <div class="hint" id="cStat">Not connected.</div>
-  <div class="hint">One-time setup: make a free project at supabase.com, open SQL Editor, paste the setup SQL (button above) and run it, then copy the Project URL and the anon public key from Project Settings, API. Connecting a computer that already has data replaces its data with the cloud copy wherever the cloud has something (the old copy is kept as a backup in this browser).</div>
-  
-      </details>
     </section>
   </div>
   <div class="sfoot">
@@ -507,27 +570,31 @@
 </dialog>
 
 <dialog id="scAppsDlg" aria-label="Choose data sources">
-  <h2>Choose data sources</h2>
-  <p>Pick what the Data tab uses. Turning a source off hides it and keeps its data.</p>
-  <p class="sa-ro" id="saRo" hidden></p>
+  <div class="sa-top"><h2>Choose data sources</h2>
+  <p>Switch on what the Data tab should use. Switching one off hides it but keeps its data.</p>
+  <p class="sa-ro" id="saRo" hidden></p></div>
+  <div class="sa-cols">
+  <nav class="sa-nav" id="saNav" aria-label="Data sources"></nav>
+  <div class="sa-panes">
   <section class="sa-app" data-app="tba">
-    <label class="sa-on"><input type="checkbox" data-appon="tba"> The Blue Alliance</label>
-    <div>Rankings, record and OPR on the Data tab. Match schedules and the Match Tracker keep working either way.</div>
+    <label class="sa-on"><span class="sw"><input type="checkbox" data-appon="tba"><i></i></span> The Blue Alliance</label>
+    <div>Rankings, record and OPR on the Data tab. Nothing to set up. Match schedules and the Match Tracker keep working even if this is off.</div>
   </section>
   <section class="sa-app" data-app="sb">
-    <label class="sa-on"><input type="checkbox" data-appon="sb"> Statbotics</label>
-    <div>EPA ratings.</div>
+    <label class="sa-on"><span class="sw"><input type="checkbox" data-appon="sb"><i></i></span> Statbotics</label>
+    <div>EPA ratings: how many points each team is expected to add in a match. Nothing to set up.</div>
   </section>
   <section class="sa-app" data-app="tpw">
-    <label class="sa-on"><input type="checkbox" data-appon="tpw"> Purple Warehouse</label>
+    <label class="sa-on"><span class="sw"><input type="checkbox" data-appon="tpw"><i></i></span> Purple Warehouse</label>
+    <div>The scouting your team enters in the Purple Warehouse app.</div>
     <div class="sa-body" data-body="tpw">
-      <label class="sa-on sa-sub"><input type="checkbox" data-appon="shared"> Include other teams&#8217; scouts</label>
       <div class="tpwbox">
-        <div id="tpwStat" style="font-size:13px;line-height:1.4;opacity:.8;margin:2px 0 6px">Checking...</div>
+        <div id="tpwStat" class="sa-stat">Checking...</div>
         <div style="display:flex;gap:8px" id="tpwRow"><input id="fTPWTok" type="text" class="secret" data-lpignore="true" data-1p-ignore="true" data-form-type="other" spellcheck="false" autocapitalize="off" placeholder="Paste your team's TPW access token" autocomplete="off" style="flex:1"><button type="button" id="btnTPWSave">Connect</button></div>
         <button type="button" id="btnTPWOff" hidden>Disconnect Purple Warehouse</button>
       </div>
-      <details class="how"><summary>What is this?</summary>The access token your team uses to sign in at thepurplewarehouse.com. It is saved only on the Royal Event Monitor server for your team and never sent back to any screen. The server uses it to read the scouting your team entered in Purple Warehouse (plus what other teams share with you), and the Data tab shows it. You need to be signed in to your team here.</details>
+      <label class="sa-on sa-sub"><span class="sw"><input type="checkbox" data-appon="shared"><i></i></span> Include other teams&#8217; scouts</label>
+      <details class="how"><summary>What is the access token?</summary>The access token your team uses to sign in at thepurplewarehouse.com. It is saved only on the Royal Event Monitor server for your team and never sent back to any screen. The server uses it to read the scouting your team entered in Purple Warehouse (plus what other teams share with you), and the Data tab shows it. You need to be signed in to your team here.</details>
       <details class="how"><summary>TPS API key (data from other scouting apps)</summary>
         <div style="display:flex;gap:8px;margin-top:6px"><input id="fTPW" type="text" class="secret" data-lpignore="true" data-1p-ignore="true" data-form-type="other" spellcheck="false" autocapitalize="off" placeholder="Paste a TPS API key" autocomplete="off" style="flex:1"><button type="button" id="btnTPW">Sign in to get a key</button></div>
         <div style="margin-top:6px">Reads The Purple Standard, where other scouting apps send their data. Scouting entered in the Purple Warehouse app is not there; that comes from the access token above. Purple Warehouse's key sign-in is currently broken on their side (it returns no key).</div>
@@ -536,14 +603,32 @@
     </div>
   </section>
   <section class="sa-app" data-app="qr">
-    <label class="sa-on"><input type="checkbox" data-appon="qr"> QRScout</label>
+    <label class="sa-on"><span class="sw"><input type="checkbox" data-appon="qr"><i></i></span> QRScout</label>
+    <div>Match scouting your team collects with QRScout codes. Scan and add entries in the QRScout tool on the Data tab.</div>
     <div class="sa-body" data-body="qr">
-      <p>Scan and add entries in the QRScout tool on the Data tab.</p>
       <div id="saQR"></div>
     </div>
   </section>
+  <section class="sa-app" data-app="fs">
+    <label class="sa-on"><span class="sw"><input type="checkbox" data-appon="fs"><i></i></span> FieldScout</label>
+    <div>Team averages and projected EPA from your FieldScout server. Its share of the combined rating starts at 0: raise its slider on the Data tab to count it.</div>
+    <div class="sa-body" data-body="fs">
+      <label for="fsEvent">FieldScout event code</label>
+      <input id="fsEvent" type="text" maxlength="48" autocapitalize="off" spellcheck="false" autocomplete="off" placeholder="Event code">
+      <p id="fsStatus" class="sa-msg sa-stat" role="status"></p>
+      <div id="fsControls" class="sa-row" hidden>
+        <label for="fsServer">Your FieldScout website address</label>
+        <input id="fsServer" type="url" maxlength="300" autocapitalize="off" spellcheck="false" autocomplete="off" inputmode="url" placeholder="https://your-fieldscout-address">
+        <input id="fsKey" type="password" aria-label="FieldScout read-only key" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-form-type="other" placeholder="Event read-only key">
+        <button type="button" id="fsConnect">Connect</button>
+      </div>
+      <div class="sa-row"><button type="button" id="fsDisconnect" hidden>Disconnect FieldScout</button></div>
+      <details><summary>How do I connect FieldScout?</summary><p>1. In FieldScout, sync your event. 2. Still in FieldScout, open Settings, then Integrations, and make a read-only key. 3. Here, a team admin types the web address of your team’s FieldScout (the address you open it at), pastes the key and taps Connect. Use the same event code in both places. Both are saved for your whole team, and the key is never shown again. Never paste a publisher key.</p></details>
+    </div>
+  </section>
   <section class="sa-app" data-app="other">
-    <label class="sa-on"><input type="checkbox" data-appon="other"> Other app</label>
+    <label class="sa-on"><span class="sw"><input type="checkbox" data-appon="other"><i></i></span> Other app</label>
+    <div>Scouting from any other app, brought in as a CSV file or pasted rows.</div>
     <div class="sa-body" data-body="other">
       <label for="saOtherPreset">Which app?</label>
       <select id="saOtherPreset"><option value="">Any app (CSV or pasted rows)</option><option value="lovat">Lovat</option><option value="scoutradioz">ScoutRadioz</option><option value="maneuver">Maneuver (2025 CSV)</option></select>
@@ -559,21 +644,27 @@
       <div class="sa-msg" id="saOtherMsg" role="status"></div>
     </div>
   </section>
-  <div class="sa-row sa-end"><button type="button" id="saClose">Close</button></div>
+  </div></div>
+  <div class="sa-row sa-end"><button type="button" id="saClose" class="pri">Done</button></div>
 </dialog>
 
 <script src="app.js?v=BUILD"></script>
+<script src="parts.js?v=BUILD"></script>
 <script src="qrscout.js?v=BUILD"></script>
 <script src="scoutapps.js?v=BUILD"></script>
 <script src="pitscout.js?v=BUILD"></script>
+<script src="fieldscout.js?v=BUILD"></script>
 <script src="scouting.js?v=BUILD"></script>
 <script src="pitmap.js?v=BUILD"></script>
 <script src="batteries.js?v=BUILD"></script>
 <script src="checklist.js?v=BUILD"></script>
 <script src="driveteam.js?v=BUILD"></script>
 <script src="staffing.js?v=BUILD"></script>
+<script src="practice.js?v=BUILD"></script>
 <script src="extras.js?v=BUILD"></script>
 <script src="admin.js?v=BUILD"></script>
 <script src="onboarding.js?v=BUILD"></script>
+<script src="boxes.js?v=BUILD"></script>
+<script src="layoutedit.js?v=BUILD"></script>
 </body>
 </html>

@@ -2,7 +2,7 @@
 // Teams (access keys) are managed at /admin (admin.html) through the /api/admin/* routes below.
 // Those routes need the Cloudflare secret ADMIN_TOKEN (16+ characters) sent as "Authorization: Bearer <ADMIN_TOKEN>".
 
-const SHARED_KEYS = new Set(['__shared', 'frcTracker.live.v1', 'frcTracker.robot.v1', 'frcTracker.status.v1', 'frcTracker.pick.v1', 'frcTracker.drive.v1', 'frcTracker.show.v1', 'frcChecklist', 'frcBatteries', 'frcBatStyle', 'frcPit.layouts.v1', 'frcStaff.v1', 'frcTracker.qrscout.v1', 'frcTracker.scoutApps.v1', 'frcTracker.otherApp.v1', 'frcTracker.pitScout.v1']);
+const SHARED_KEYS = new Set(['__shared', 'frcTracker.live.v1', 'frcTracker.robot.v1', 'frcTracker.status.v1', 'frcTracker.pick.v1', 'frcTracker.drive.v1', 'frcTracker.show.v1', 'frcChecklist', 'frcBatteries', 'frcBatStyle', 'frcPit.layouts.v1', 'frcStaff.v1', 'frcTracker.qrscout.v1', 'frcTracker.scoutApps.v1', 'frcTracker.otherApp.v1', 'frcTracker.pitScout.v1', 'frcTracker.practice.v1']);
 const TEAM_ONLY_KEYS = new Set(['frcTracker.pitScout.v1', 'frcTracker.pick.v1', 'frcTracker.qrscout.v1', 'frcTracker.otherApp.v1']);   // scouting data: never sent to family sign-ins
 const LIVE_KEY = 'frcTracker.live.v1';   // the pit screen's live state: changes all the time, so it never goes in the activity feed and can't be undone
 const TEAM_KEY = '__team';               // activity rows written by team tools (pit person, sign-outs)
@@ -10,8 +10,10 @@ const UNDO_MAX = 200000;                 // before/after copies are only kept fo
 const MAX_VALUE = 900000;          // bytes per saved item
 const SESSION_DAYS = 60;
 // pages an admin can lock to read-only, and the saved items each one writes (the live pit screen and shared settings are never locked)
-const PAGE_KEYS = { tracker: ['frcTracker.status.v1'], pitmap: ['frcPit.layouts.v1'], data: ['frcTracker.pick.v1', 'frcTracker.qrscout.v1', 'frcTracker.scoutApps.v1', 'frcTracker.otherApp.v1', 'frcTracker.pitScout.v1'], schedule: ['frcTracker.drive.v1', 'frcStaff.v1'], tasks: ['frcChecklist'], batteries: ['frcBatteries'], robot: ['frcTracker.robot.v1'], showcase: ['frcTracker.show.v1'], team: [] };
+const PAGE_KEYS = { tracker: ['frcTracker.status.v1', 'frcTracker.practice.v1'], pitmap: ['frcPit.layouts.v1'], data: ['frcTracker.pick.v1', 'frcTracker.qrscout.v1', 'frcTracker.scoutApps.v1', 'frcTracker.otherApp.v1', 'frcTracker.pitScout.v1'], schedule: ['frcTracker.drive.v1', 'frcStaff.v1'], tasks: ['frcChecklist'], batteries: ['frcBatteries'], robot: ['frcTracker.robot.v1'], showcase: ['frcTracker.show.v1'], team: [] };
 const PAGE_NAMES = Object.keys(PAGE_KEYS);
+// features an admin can switch off for the whole team: same keys as FEATURES in app.js. Stored in team_locks as 'feat:<key>', so they reach every device with the page locks.
+const FEATURE_NAMES = { pit:'Pit Map', scout:'Data', bat:'Batteries', chk:'Checklists', drive:'Schedule', bot:'Robot Stats', show:'Showcase', prac:'Practice view', alerts:'Queue alerts', cheer:'Celebrations', bump:'Bumper swap notice', attract:'Showcase between matches', sound:'Queue chime' };
 const KEY_PAGE = {}; for (const pg of PAGE_NAMES) for (const k of PAGE_KEYS[pg]) KEY_PAGE[k] = pg;
 const isAdm = s => !!s && s.kind !== 'family' && !!s.admin;
 const ADMIN_ONLY = () => json({ error: 'Admins only.' }, 403);
@@ -31,6 +33,8 @@ const setup = db => ready || (ready = (async () => {
     db.prepare('CREATE INDEX IF NOT EXISTS activity_team_ts ON activity (team, ts)'),
     // Purple Warehouse access token per team. Only this server ever reads it; no route sends it back to a browser.
     db.prepare('CREATE TABLE IF NOT EXISTS tpw_login (team TEXT PRIMARY KEY, token TEXT NOT NULL, set_by TEXT NOT NULL, set_at INTEGER NOT NULL)'),
+    // FieldScout read-only key per team and event, plus the server it was saved for. Never sent back to a browser.
+    db.prepare('CREATE TABLE IF NOT EXISTS fieldscout_login (team TEXT NOT NULL, event TEXT NOT NULL, origin TEXT NOT NULL, token TEXT NOT NULL, PRIMARY KEY (team, event))'),
     db.prepare('CREATE TABLE IF NOT EXISTS presence (team TEXT NOT NULL, name_id TEXT NOT NULL, name TEXT NOT NULL, seen INTEGER NOT NULL, view TEXT NOT NULL, PRIMARY KEY (team, name_id))'),
     // who the pit person is (one per team): their devices publish the live screen, everyone else follows it
     // invite links: open one and you are signed in as that name, read-only (family)
@@ -55,7 +59,10 @@ const setup = db => ready || (ready = (async () => {
   if (!scols.includes('kind')) await db.prepare('ALTER TABLE sessions ADD COLUMN kind TEXT').run();   // null = full team member, 'family' = read-only
   if (!scols.includes('inv')) await db.prepare('ALTER TABLE sessions ADD COLUMN inv INTEGER').run();
   if (!tcols.includes('label')) await db.prepare('ALTER TABLE teams ADD COLUMN label TEXT').run();
-  if (!tcols.includes('admin_key')) await db.prepare('ALTER TABLE teams ADD COLUMN admin_key TEXT').run();   // plaintext on purpose: admins can reveal it in the Admin tab; only GET /api/tadmin/key returns it
+  if (!tcols.includes('admin_key')) await db.prepare('ALTER TABLE teams ADD COLUMN admin_key TEXT').run();   // stored encrypted (enc1:); admins can reveal it in the Admin tab, only GET /api/tadmin/key returns it
+  const icols = (await db.prepare("SELECT name FROM pragma_table_info('invites')").all()).results.map(r => r.name);
+  if (!icols.includes('token_h')) await db.prepare('ALTER TABLE invites ADD COLUMN token_h TEXT').run();   // SHA-256 of the link token, used to look it up while token itself is stored encrypted
+  await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS invites_token_h ON invites (token_h)').run();
   if (!scols.includes('admin')) await db.prepare('ALTER TABLE sessions ADD COLUMN admin INTEGER NOT NULL DEFAULT 0').run();
   // admin account = a member flagged admin: signing in as them asks for the admin key on a second screen
   const mcols = (await db.prepare("SELECT name FROM pragma_table_info('members')").all()).results.map(r => r.name);
@@ -68,6 +75,69 @@ const setup = db => ready || (ready = (async () => {
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const sha = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
 const same = async (a, b) => { const x = await sha(a), y = await sha(b); return crypto.subtle.timingSafeEqual(x, y); };
+const te = s => new TextEncoder().encode(s);
+const hex = u => Array.from(u, b => b.toString(16).padStart(2, '0')).join('');
+// ---- secrets at rest. Session ids are stored as a SHA-256 hash ("h1:" + hex); team tokens, admin keys, invite links and the saved
+// Purple Warehouse / FieldScout keys are stored AES-GCM encrypted ("enc1:" + base64 of iv + ciphertext) with a key derived (HKDF) from the
+// ADMIN_TOKEN secret. Rows written before this change are plain text and still work; they are converted on first use and by migrate().
+// If ADMIN_TOKEN is ever changed, the encrypted values can no longer be read (see HANDOFF). With no ADMIN_TOKEN, values stay plain text. ----
+const hid = async s => 'h1:' + hex(await sha(s));
+const SEALED = 'enc1:';
+let keyCache = null;
+async function dataKey(env) {
+  const tok = env && env.ADMIN_TOKEN ? String(env.ADMIN_TOKEN) : '';
+  if (tok.length < 16) return null;
+  if (keyCache && keyCache.tok === tok) return keyCache.key;
+  const base = await crypto.subtle.importKey('raw', te(tok), 'HKDF', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: te('rem-secrets-v1'), info: te('aes-gcm-at-rest') }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  keyCache = { tok, key };
+  return key;
+}
+async function seal(env, plain, ctx) {
+  const key = await dataKey(env);
+  if (plain == null || !key) return plain;
+  const iv = new Uint8Array(12); crypto.getRandomValues(iv);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: te(ctx) }, key, te(String(plain))));
+  const all = new Uint8Array(12 + ct.length); all.set(iv); all.set(ct, 12);
+  let bin = ''; for (let i = 0; i < all.length; i++) bin += String.fromCharCode(all[i]);
+  return SEALED + btoa(bin);
+}
+// plain text (old rows) comes back unchanged; null when an encrypted value can't be read
+async function unseal(env, stored, ctx) {
+  if (typeof stored !== 'string' || !stored.startsWith(SEALED)) return stored == null ? null : stored;
+  const key = await dataKey(env);
+  if (!key) return null;
+  try {
+    const raw = Uint8Array.from(atob(stored.slice(SEALED.length)), c => c.charCodeAt(0));
+    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12), additionalData: te(ctx) }, key, raw.slice(12)));
+  } catch { return null; }
+}
+const isSealed = v => typeof v === 'string' && v.startsWith(SEALED);
+// one-time (per server start) idempotent conversion of old plain-text rows. Never deletes anything; each update only matches the exact old value.
+let migrated = null;
+const migrate = env => migrated || (migrated = (async () => {
+  const db = env.DB, canSeal = !!(await dataKey(env));
+  const run = async stmts => { for (let i = 0; i < stmts.length; i += 40) await db.batch(stmts.slice(i, i + 40)); };
+  for (let pass = 0; pass < 20; pass++) {
+    const st = [];
+    for (const r of (await db.prepare("SELECT sid FROM sessions WHERE sid NOT LIKE 'h1:%' LIMIT 200").all()).results) st.push(db.prepare('UPDATE sessions SET sid = ? WHERE sid = ?').bind(await hid(r.sid), r.sid));
+    for (const r of (await db.prepare('SELECT id, team, token FROM invites WHERE token_h IS NULL LIMIT 100').all()).results) {
+      const tok = isSealed(r.token) ? await unseal(env, r.token, 'invites.token:' + r.team) : r.token;
+      if (tok == null) continue;
+      st.push(db.prepare('UPDATE invites SET token_h = ?, token = ? WHERE id = ? AND token_h IS NULL AND token = ?').bind(await hid(tok), canSeal ? await seal(env, tok, 'invites.token:' + r.team) : tok, r.id, r.token));
+    }
+    if (canSeal) {
+      for (const r of (await db.prepare("SELECT team, token, admin_key FROM teams WHERE token NOT LIKE 'enc1:%' OR (admin_key IS NOT NULL AND admin_key NOT LIKE 'enc1:%') LIMIT 100").all()).results) {
+        if (!isSealed(r.token)) st.push(db.prepare('UPDATE teams SET token = ? WHERE team = ? AND token = ?').bind(await seal(env, r.token, 'teams.token:' + r.team), r.team, r.token));
+        if (r.admin_key != null && !isSealed(r.admin_key)) st.push(db.prepare('UPDATE teams SET admin_key = ? WHERE team = ? AND admin_key = ?').bind(await seal(env, r.admin_key, 'teams.admin_key:' + r.team), r.team, r.admin_key));
+      }
+      for (const r of (await db.prepare("SELECT team, token FROM tpw_login WHERE token NOT LIKE 'enc1:%' LIMIT 100").all()).results) st.push(db.prepare('UPDATE tpw_login SET token = ? WHERE team = ? AND token = ?').bind(await seal(env, r.token, 'tpw_login.token:' + r.team), r.team, r.token));
+      for (const r of (await db.prepare("SELECT team, event, token FROM fieldscout_login WHERE token NOT LIKE 'enc1:%' LIMIT 100").all()).results) st.push(db.prepare('UPDATE fieldscout_login SET token = ? WHERE team = ? AND event = ? AND token = ?').bind(await seal(env, r.token, 'fieldscout_login.token:' + r.team), r.team, r.event, r.token));
+    }
+    if (!st.length) break;
+    await run(st);
+  }
+})().catch(e => { migrated = null; console.log('secret migration will retry: ' + (e && e.message)); }));
 const rid = () => { const a = new Uint8Array(24); crypto.getRandomValues(a); return Array.from(a, b => b.toString(16).padStart(2, '0')).join(''); };
 
 // the pit person (only counted while they are still a team member)
@@ -99,8 +169,14 @@ const adminLog = (db, team, name, text, now) => db.prepare('INSERT INTO activity
 async function auth(req, env) {
   const m = /^Bearer ([a-f0-9]{48})$/.exec(req.headers.get('authorization') || '');
   if (!m) return null;
-  const s = await env.DB.prepare('SELECT team, name, exp, kind, inv, admin FROM sessions WHERE sid = ?').bind(m[1]).first();
+  const h = await hid(m[1]);
+  let s = await env.DB.prepare('SELECT team, name, exp, kind, inv, admin FROM sessions WHERE sid = ?').bind(h).first();
+  if (!s) {   // a session made before ids were hashed: still valid, and converted now
+    s = await env.DB.prepare('SELECT team, name, exp, kind, inv, admin FROM sessions WHERE sid = ?').bind(m[1]).first();
+    if (s) await env.DB.prepare('UPDATE sessions SET sid = ? WHERE sid = ?').bind(h, m[1]).run();
+  }
   if (!s || s.exp < Date.now()) return null;
+  s.sidKey = h;
   return s;
 }
 
@@ -202,6 +278,47 @@ async function proxyGet(env, team, which, path) {
   return json(data);
 }
 
+// Practice schedule from the FIRST Events API, for events that are not on Nexus. Uses the login the team saved in its settings; without one this simply answers "off".
+const FRC_EVKEY = /^\d{4}[a-z0-9]{2,12}$/, FRC_CODE = /^[A-Za-z0-9]{2,12}$/, FRC_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?/;
+async function practiceGet(env, url, team) {
+  let user = '', tok = '';
+  try { const j = JSON.parse((await env.DB.prepare('SELECT v FROM team_data WHERE team = ? AND k = ?').bind(team, '__shared').first()).v); user = String(j.frcUser || ''); tok = String(j.frcTok || ''); } catch {}
+  const base = /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(env.FRC_API_BASE || '') ? env.FRC_API_BASE : 'https://frc-api.firstinspires.org';   // another address is only accepted for a test server on this same computer
+  const headers = () => ({ accept: 'application/json', authorization: 'Basic ' + btoa(user + ':' + tok) });
+  if (url.searchParams.get('check')) {   // Settings asks whether the saved login works
+    if (!user || !tok) return json({ off: true });
+    try { const r = await fetch(base + '/v3.0/' + new Date().getUTCFullYear(), { headers: headers(), redirect: 'manual', signal: AbortSignal.timeout(8000) }); return json(r.status === 401 || r.status === 403 ? { bad: true } : { ok: r.status < 500 && r.status !== 429 }); } catch { return json({ ok: false }); }
+  }
+  const ev = String(url.searchParams.get('event') || ''), given = String(url.searchParams.get('code') || '');
+  if (!FRC_EVKEY.test(ev) || (given && !FRC_CODE.test(given))) return json({ error: 'That is not an event key.' }, 400);
+  if (!user || !tok) return json({ matches: [], off: true });
+  const year = ev.slice(0, 4), code = (given || ev.slice(4)).toUpperCase();
+  const ck = typeof caches !== 'undefined' ? new Request('https://practice-cache.invalid/' + year + '/' + code) : null;
+  if (ck) { const hit = await caches.default.match(ck); if (hit) return json(await hit.json()); }
+  const matches = []; let ttl = 300;
+  try {
+    const ac = new AbortController(), to = setTimeout(() => ac.abort(), 8000);
+    try {
+      const r = await fetch(base + '/v3.0/' + year + '/schedule/' + code + '?tournamentLevel=Practice', { headers: headers(), redirect: 'manual', signal: ac.signal });
+      if (r.status === 401 || r.status === 403) return json({ matches: [], bad: true });   // never cached: the cache is shared by every team
+      if (r.ok && +(r.headers.get('content-length') || 0) < 1000000) {
+        const t = await r.text(), list = t.length < 1000000 ? JSON.parse(t).Schedule : null;
+        for (const m of Array.isArray(list) ? list.slice(0, 300) : []) {
+          const n = +m.matchNumber, side = c => (Array.isArray(m.teams) ? m.teams : []).filter(x => new RegExp('^' + c + '[1-4]$').test(x.station) && +x.teamNumber > 0).sort((a, b) => a.station < b.station ? -1 : 1).map(x => +x.teamNumber);
+          if (Number.isInteger(n) && n > 0 && n < 1000) matches.push({ n, time: FRC_TIME.test(m.startTime || '') ? m.startTime.slice(0, 19) : '', red: side('Red'), blue: side('Blue') });
+        }
+        matches.sort((a, b) => a.n - b.n);
+      } else if (r.status === 429 || r.status === 404) ttl = 900;
+    } finally { clearTimeout(to); }
+  } catch {}
+  // an event that is over never changes again
+  const last = matches.reduce((x, m) => Math.max(x, Date.parse(m.time + 'Z') || 0), 0);
+  if (last ? Date.now() - last > 3 * 86400000 : +year < new Date().getUTCFullYear()) ttl = 86400;
+  const out = { matches };
+  if (ck) await caches.default.put(ck, new Response(JSON.stringify(out), { headers: { 'cache-control': 'max-age=' + ttl, 'content-type': 'application/json' } }));
+  return json(out);
+}
+
 // Owner-only team key management. Uses its own auth (env.ADMIN_TOKEN), not a team session.
 const KEY_CHARS = 'abcdefghijkmnpqrstuvwxyz23456789';   // no 0 o 1 l
 const newKey = () => {
@@ -238,7 +355,7 @@ async function adminRoute(req, env, url, now) {
       (SELECT COUNT(*) FROM members m WHERE m.team = t.team) AS members,
       (SELECT COUNT(*) FROM team_data d WHERE d.team = t.team) AS items
       FROM teams t ORDER BY CAST(t.team AS INTEGER)`).all();
-    return json({ teams: r.results });
+    return json({ teams: await Promise.all(r.results.map(async t => ({ ...t, token: await unseal(env, t.token, 'teams.token:' + t.team) }))) });
   }
   if (p === '/api/admin/teams' && method === 'POST') {
     const b = await body();
@@ -249,7 +366,7 @@ async function adminRoute(req, env, url, now) {
     if (await db.prepare('SELECT 1 FROM teams WHERE team = ?').bind(id).first()) return json({ error: 'Team ' + id + ' already has a key. Use Rotate to replace it.' }, 409);
     const pk = pickToken(b); if (pk.error) return json({ error: pk.error }, 400);
     const token = pk.token;
-    await db.prepare('INSERT INTO teams (team, token, created_at, label) VALUES (?, ?, ?, ?)').bind(id, token, now, label).run();
+    await db.prepare('INSERT INTO teams (team, token, created_at, label) VALUES (?, ?, ?, ?)').bind(id, await seal(env, token, 'teams.token:' + id), now, label).run();
     return json({ team: id, token });
   }
   const mm = /^\/api\/admin\/teams\/(\d{1,5})(\/rotate)?$/.exec(p);
@@ -260,7 +377,7 @@ async function adminRoute(req, env, url, now) {
       const pk = pickToken(await body()); if (pk.error) return json({ error: pk.error }, 400);
       const token = pk.token;
       await db.batch([
-        db.prepare('UPDATE teams SET token = ? WHERE team = ?').bind(token, id),
+        db.prepare('UPDATE teams SET token = ? WHERE team = ?').bind(await seal(env, token, 'teams.token:' + id), id),
         db.prepare('DELETE FROM sessions WHERE team = ?').bind(id),
       ]);
       return json({ team: id, token });
@@ -268,15 +385,160 @@ async function adminRoute(req, env, url, now) {
     if (!mm[2] && method === 'DELETE') {
       const b = await body();
       if (String(b.confirm || '').trim() !== id) return json({ error: 'Send {"confirm":"' + id + '"} to delete this team and all its data.' }, 400);
-      await db.batch(['teams', 'sessions', 'invites', 'members', 'team_data', 'activity', 'presence', 'tpw_login', 'messages'].map(t => db.prepare('DELETE FROM ' + t + ' WHERE team = ?').bind(id)));
+      await db.batch(['teams', 'sessions', 'invites', 'members', 'team_data', 'activity', 'presence', 'tpw_login', 'fieldscout_login', 'messages'].map(t => db.prepare('DELETE FROM ' + t + ' WHERE team = ?').bind(id)));
       return json({ ok: true });
     }
   }
   return json({ error: 'Not found.' }, 404);
 }
 
+// ---- FieldScout: event summaries from the team's own FieldScout server. Only a team admin can set the address, and the key saved
+// with it is only ever sent there. Because this server fetches a typed address, only a plain public https website name is accepted. ----
+const FS_MAX = 500000;   // bytes: 1000 teams is about half of this
+const FS_OWN = /(^|\.)(royaleventmonitor\.com|frc5842-tracker\.pages\.dev)$/;
+// returns the origin to use (any path the person pasted is dropped), or '' when it is not allowed
+function fsOrigin(text, self, env) {
+  let t = String(text || '').trim();
+  if (!t || t.length > 300) return '';
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(t)) t = 'https://' + t;
+  let u; try { u = new URL(t); } catch { return ''; }
+  const host = u.hostname.toLowerCase();
+  if (u.username || u.password) return '';
+  // testing on a developer's computer only: needs the setting AND a dashboard that is itself on this computer
+  if (env.FIELDSCOUT_LOCAL_TEST === '1' && /^(localhost|127\.0\.0\.1|([a-z0-9-]+\.)+localhost)$/.test(self) && u.protocol === 'http:' && host === '127.0.0.1') return u.origin;
+  if (u.protocol !== 'https:' || u.port) return '';
+  // a dotted name ending in letters: this refuses IP addresses (any spelling), "localhost" and one-word names
+  if (!/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63}|xn--[a-z0-9-]{2,59})$/.test(host)) return '';
+  if (/\.(localhost|local|internal|lan|home|arpa|intranet|corp|private)$/.test(host)) return '';
+  if (host === self || FS_OWN.test(host)) return '';
+  return u.origin;
+}
+// reads at most FS_MAX bytes of the answer
+async function fsRead(r) {
+  const rd = r.body.getReader(), dec = new TextDecoder(); let size = 0, text = '';
+  for (;;) {
+    const { done, value } = await rd.read(); if (done) break;
+    size += value.byteLength;
+    if (size > FS_MAX) { await rd.cancel(); throw new Error('too big'); }
+    text += dec.decode(value, { stream: true });
+  }
+  return JSON.parse(text + dec.decode());
+}
+const FS_FIELDS = ['teamNumber', 'matches', 'projectedEPA', 'averageOffense', 'averageAuto', 'averageTeleop', 'averageEndgame', 'averageDefense', 'breakdownRate'];
+async function fieldScout(req, env, url, s) {
+  if (s.kind === 'family') return ADMIN_ONLY();
+  const event = url.searchParams.get('event') || '';
+  if (!/^[a-z0-9_-]{1,48}$/.test(event)) return json({ error: 'Enter a FieldScout event code.' }, 400);
+  if (!['GET', 'PUT', 'DELETE'].includes(req.method)) return json({ error: 'Unsupported method.' }, 405);
+  if (req.method !== 'GET' && !isAdm(s)) return ADMIN_ONLY();
+  const db = env.DB;
+  if (req.method === 'DELETE') {
+    await db.prepare('DELETE FROM fieldscout_login WHERE team = ? AND event = ?').bind(s.team, event).run();
+    return json({ connected: false });
+  }
+  const saved = await db.prepare('SELECT token, origin FROM fieldscout_login WHERE team = ? AND event = ?').bind(s.team, event).first();
+  const self = url.hostname.toLowerCase();
+  // admins get the address back to fill the box (this event's, else the last one the team used). The key never goes back.
+  let server = '';
+  if (isAdm(s)) {
+    const last = saved || await db.prepare('SELECT origin FROM fieldscout_login WHERE team = ? ORDER BY rowid DESC LIMIT 1').bind(s.team).first();
+    server = last ? last.origin : '';
+  }
+  let key, origin;
+  if (req.method === 'PUT') {
+    const body = await req.json().catch(() => null);
+    origin = fsOrigin(body && body.server, self, env);
+    if (!origin) return json({ error: 'Enter your FieldScout website address. It must be a public https address, like https://scouting.example.com' }, 400);
+    server = origin;
+    key = body.key;
+    if (typeof key !== 'string' || !/^fs_read_[a-f0-9]{64}$/.test(key)) return json({ error: 'Use a FieldScout read-only key for this event.' }, 400);
+  } else {
+    if (!saved) return json({ connected: false, server });
+    origin = fsOrigin(saved.origin, self, env);
+    if (!origin) return json({ connected: true, server, problem: 'The saved FieldScout address is not allowed. Connect this event again.' });
+    key = await unseal(env, saved.token, 'fieldscout_login.token:' + s.team);
+    if (!key) return json({ connected: true, server, problem: 'The saved FieldScout key could not be read. Connect this event again.' });
+  }
+  // their 401 is never passed on: the site treats a 401 as being signed out
+  const problem = message => req.method === 'PUT' ? json({ error: message }, 400) : json({ connected: true, server, problem: message });
+  let snapshot;
+  const ac = new AbortController(), to = setTimeout(() => ac.abort(), 8000);
+  try {
+    // redirects are not followed, so the key only ever goes to that one server
+    const r = await fetch(origin + '/v1/events/' + event + '/teams', { headers: { authorization: 'Bearer ' + key }, redirect: 'manual', signal: ac.signal });
+    if (r.status === 401) return problem('The FieldScout key is wrong or was revoked. Connect this event again.');
+    if (r.status === 403) return problem('That FieldScout key is for another event.');
+    if (r.status === 404) return problem('Sync this event in FieldScout first.');
+    if (!r.ok) throw new Error('upstream');
+    const data = await fsRead(r);
+    if (String(data.owner) !== s.team || data.event !== event) return problem('The FieldScout team number or event does not match.');
+    if (!Number.isFinite(Date.parse(data.updatedAt)) || !Number.isSafeInteger(data.revision) || !Array.isArray(data.teams) || data.teams.length > 1000) throw new Error('bad data');
+    const seen = new Set();
+    const teams = data.teams.map(t => {   // only these numbers are passed on: no names or comments
+      if (!Number.isSafeInteger(t.teamNumber) || t.teamNumber < 1 || seen.has(t.teamNumber) || !Number.isSafeInteger(t.matches) || t.matches < 1 ||
+          !FS_FIELDS.every(f => Number.isFinite(t[f])) || t.breakdownRate < 0 || t.breakdownRate > 1) throw new Error('bad data');
+      seen.add(t.teamNumber);
+      return Object.fromEntries(FS_FIELDS.map(f => [f, t[f]]));
+    });
+    snapshot = { event, revision: data.revision, updatedAt: new Date(data.updatedAt).toISOString(), teams };
+  } catch {
+    return json({ error: 'Cannot get data from FieldScout. Check the server address and try again.' }, 503);
+  } finally { clearTimeout(to); }
+  if (req.method === 'PUT') {
+    await db.prepare('INSERT INTO fieldscout_login (team, event, origin, token) VALUES (?, ?, ?, ?) ON CONFLICT(team, event) DO UPDATE SET origin = excluded.origin, token = excluded.token').bind(s.team, event, origin, await seal(env, key, 'fieldscout_login.token:' + s.team)).run();
+  }
+  return json({ connected: true, server, snapshot });
+}
+
+
+// input guard: refuse anything that looks like markup or script in any saved text
+const BAD_TXT = [/<\/?[a-zA-Z!?]/, /javascript\s*:/i, /vbscript\s*:/i, /data\s*:\s*text\/html/i, /<[^>]*\bon[a-z]{3,}\s*=/i];
+const looksBad = t => BAD_TXT.some(r => r.test(t)) || (/&#?\w+;/.test(t) && BAD_TXT.some(r => r.test(t.replace(/&lt;/gi, '<').replace(/&#0*60;/g, '<'))));
+const SAFE_ID = /^[A-Za-z0-9_-]{1,40}$/;
+function scanVal(v, depth, key) {   // returns an error text or ''
+  if (depth > 40) return 'Too deeply nested.';
+  if (typeof v === 'string') {
+    if (v.length > 200000) return 'Text is too long.';
+    if (looksBad(v)) return BAD_MSG;
+    if (v.length > 1 && (v[0] === '{' || v[0] === '[')) { let j; try { j = JSON.parse(v); } catch { return ''; } return scanVal(j, depth + 1, key); }   // saved items are JSON inside a string
+    return '';
+  }
+  if (Array.isArray(v)) { for (const x of v) { const e = scanVal(x, depth + 1, key); if (e) return e; } return ''; }
+  if (v && typeof v === 'object') {
+    for (const k of Object.keys(v)) {
+      if (looksBad(k)) return BAD_MSG;
+      if ((k === 'id' || k === 'name_id') && typeof v[k] === 'string' && key === 'frcChecklist' && !SAFE_ID.test(v[k])) return BAD_MSG;
+      const e = scanVal(v[k], depth + 1, key); if (e) return e;
+    }
+  }
+  return '';
+}
+const BAD_MSG = "Text can't contain HTML or script";
+async function guardBody(req, url) {
+  if (!['PUT', 'POST', 'PATCH'].includes(req.method)) return null;
+  const raw = await req.clone().text();
+  if (!raw || raw.length > 5000000) return raw ? json({ error: 'Too big to save.' }, 413) : null;
+  let b; try { b = JSON.parse(raw); } catch { return null; }
+  let key = url.pathname === '/api/data' && b && typeof b.key === 'string' ? b.key : '';
+  const e = scanVal(b, 0, key);
+  return e ? json({ error: e }, e === BAD_MSG ? 400 : 413) : null;
+}
+const securityHeaders = r => {
+  const h = new Headers(r.headers);
+  h.set('X-Content-Type-Options', 'nosniff');
+  h.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  h.set('X-Frame-Options', 'DENY');
+  h.set('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()');
+  if ((h.get('content-type') || '').includes('text/html')) h.set('Content-Security-Policy', "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
+  return new Response(r.status === 304 || r.status === 204 ? null : r.body, { status: r.status, statusText: r.statusText, headers: h });
+};
 export default {
   async fetch(req, env) {
+    return securityHeaders(await handle(req, env));
+  },
+};
+async function handle(req, env) {
+  {
     const url = new URL(req.url);
     // the free pages.dev address is switched off: everything goes to the real domain
     if (url.hostname.endsWith('.pages.dev')) return Response.redirect('https://royaleventmonitor.com' + (url.pathname === '/' ? '/' : url.pathname) + url.search, 301);
@@ -289,7 +551,9 @@ export default {
     if (!env.DB) return json({ error: 'The database is not connected to this site yet.' }, 503);
     try {
       await setup(env.DB);
+      await migrate(env);
       const now = Date.now();
+      { const bad = await guardBody(req, url); if (bad) return bad; }
 
       if (url.pathname === '/api/ping') return json({ ok: true });
       if (url.pathname.startsWith('/api/admin/')) return await adminRoute(req, env, url, now);
@@ -308,7 +572,7 @@ export default {
         const t = await env.DB.prepare('SELECT token, admin_key FROM teams WHERE team = ?').bind(String(+team)).first();
         const adminKey = b.adminKey == null ? '' : String(b.adminKey);
         // always compare something so a wrong team number and a wrong token look the same
-        const ok = await same(token, t ? t.token : rid());
+        const ok = await same(token, t ? (await unseal(env, t.token, 'teams.token:' + String(+team))) ?? rid() : rid());
         if (!t || !ok) {
           const fresh = !f || now - f.since >= FAIL_WINDOW;
           await env.DB.prepare('INSERT INTO fails (ip, n, since) VALUES (?, 1, ?) ON CONFLICT(ip) DO UPDATE SET n = ' + (fresh ? '1' : 'n + 1') + ', since = ' + (fresh ? '?' : 'since')).bind(...(fresh ? [ip, now, now] : [ip, now])).run();
@@ -320,7 +584,7 @@ export default {
         // an admin key typed here makes this an admin session; a wrong one is refused and counts toward the same limit
         let admin = 0;
         if (t.admin_key && adminKey) {
-          if (!(await same(adminKey, t.admin_key))) { await bumpFail(env.DB, ip, f, now); return json({ error: 'Wrong admin key.' }, 401); }
+          if (!(await same(adminKey, (await unseal(env, t.admin_key, 'teams.admin_key:' + String(+team))) ?? rid()))) { await bumpFail(env.DB, ip, f, now); return json({ error: 'Wrong admin key.' }, 401); }
           admin = 1;
         }
         await env.DB.prepare('DELETE FROM fails WHERE ip = ?').bind(ip).run();
@@ -332,7 +596,7 @@ export default {
         const sid = rid();
         await env.DB.batch([
           env.DB.prepare('DELETE FROM sessions WHERE exp < ?').bind(now),
-          env.DB.prepare('INSERT INTO sessions (sid, team, name, exp, admin) VALUES (?, ?, ?, ?, ?)').bind(sid, teamId, shown, now + SESSION_DAYS * 864e5, admin),
+          env.DB.prepare('INSERT INTO sessions (sid, team, name, exp, admin) VALUES (?, ?, ?, ?, ?)').bind(await hid(sid), teamId, shown, now + SESSION_DAYS * 864e5, admin),
         ]);
         return json({ sid, team: teamId, name: shown, admin: !!admin, needsKey: !t.admin_key, locks: await locksFor(env.DB, teamId) });
       }
@@ -343,7 +607,15 @@ export default {
         if (f && now - f.since < FAIL_WINDOW && f.n >= MAX_FAILS) return json({ error: 'Too many wrong tries. Wait 15 minutes and try again.' }, 429);
         let b; try { b = await req.json(); } catch { return json({ error: 'Bad request.' }, 400); }
         const token = String(b.token || '').trim();
-        const inv = /^[A-Za-z0-9_-]{20,120}$/.test(token) ? await env.DB.prepare('SELECT id, team, name FROM invites WHERE token = ? AND revoked = 0').bind(token).first() : null;
+        let inv = null;
+        if (/^[A-Za-z0-9_-]{20,120}$/.test(token)) {
+          const th = await hid(token);
+          inv = await env.DB.prepare('SELECT id, team, name FROM invites WHERE token_h = ? AND revoked = 0').bind(th).first();
+          if (!inv) {   // a link made before tokens were hashed: still valid, and converted now
+            inv = await env.DB.prepare('SELECT id, team, name FROM invites WHERE token = ? AND token_h IS NULL AND revoked = 0').bind(token).first();
+            if (inv) await env.DB.prepare('UPDATE invites SET token_h = ?, token = ? WHERE id = ? AND token = ?').bind(th, await seal(env, token, 'invites.token:' + inv.team), inv.id, token).run();
+          }
+        }
         const tm = inv ? await env.DB.prepare('SELECT team FROM teams WHERE team = ?').bind(inv.team).first() : null;
         if (!inv || !tm) {
           const fresh = !f || now - f.since >= FAIL_WINDOW;
@@ -353,7 +625,7 @@ export default {
         const sid = rid();
         await env.DB.batch([
           env.DB.prepare('DELETE FROM sessions WHERE exp < ?').bind(now),
-          env.DB.prepare('INSERT INTO sessions (sid, team, name, exp, kind, inv) VALUES (?, ?, ?, ?, ?, ?)').bind(sid, inv.team, inv.name, now + SESSION_DAYS * 864e5, 'family', inv.id),
+          env.DB.prepare('INSERT INTO sessions (sid, team, name, exp, kind, inv) VALUES (?, ?, ?, ?, ?, ?)').bind(await hid(sid), inv.team, inv.name, now + SESSION_DAYS * 864e5, 'family', inv.id),
           env.DB.prepare('UPDATE invites SET last_used_at = ?, uses = uses + 1 WHERE id = ?').bind(now, inv.id),
         ]);
         return json({ sid, team: inv.team, name: inv.name, role: 'family' });
@@ -368,7 +640,7 @@ export default {
       if (url.pathname === '/api/invites') {
         if (req.method === 'GET') {
           const r = await env.DB.prepare('SELECT id, name, token, created_by, created_at, last_used_at, uses FROM invites WHERE team = ? AND revoked = 0 ORDER BY id DESC').bind(s.team).all();
-          return json({ invites: r.results });
+          return json({ invites: await Promise.all(r.results.map(async x => ({ ...x, token: await unseal(env, x.token, 'invites.token:' + s.team) }))) });
         }
         if (req.method === 'POST') {
           let b; try { b = await req.json(); } catch { return json({ error: 'Bad request.' }, 400); }
@@ -378,7 +650,7 @@ export default {
           if (c.n >= 50) return json({ error: 'You have 50 family links already. Revoke some first.' }, 400);
           const a = new Uint8Array(32); crypto.getRandomValues(a);
           const token = btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-          const r = await env.DB.prepare('INSERT INTO invites (team, name, token, created_by, created_at) VALUES (?, ?, ?, ?, ?)').bind(s.team, name, token, s.name, now).run();
+          const r = await env.DB.prepare('INSERT INTO invites (team, name, token, token_h, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(s.team, name, await seal(env, token, 'invites.token:' + s.team), await hid(token), s.name, now).run();
           return json({ id: r.meta.last_row_id, name, token, created_at: now, created_by: s.name, uses: 0, last_used_at: null });
         }
       }
@@ -409,9 +681,9 @@ export default {
         if (tp === '/api/tadmin/claim' && req.method === 'POST') {   // first key on a team that has none: atomic, the first to save wins
           const b = await rb();
           if (!validKey(b.key)) return json({ error: 'The admin key needs 6 to 64 characters with no spaces.' }, 400);
-          const r = await db.prepare('UPDATE teams SET admin_key = ? WHERE team = ? AND admin_key IS NULL').bind(b.key, s.team).run();
+          const r = await db.prepare('UPDATE teams SET admin_key = ? WHERE team = ? AND admin_key IS NULL').bind(await seal(env, b.key, 'teams.admin_key:' + s.team), s.team).run();
           if (!r.meta.changes) return json({ error: 'Someone else just set the admin key. Enter it with "Enter admin key" to become an admin.', keySet: true }, 409);
-          await db.batch([db.prepare('UPDATE sessions SET admin = 1 WHERE sid = ?').bind(req.headers.get('authorization').slice(7)), db.prepare('UPDATE members SET admin = 1 WHERE team = ? AND name_id = ?').bind(s.team, s.name.toLowerCase()), adminLog(db, s.team, s.name, 'set the first admin key', now)]);
+          await db.batch([db.prepare('UPDATE sessions SET admin = 1 WHERE sid = ?').bind(s.sidKey), db.prepare('UPDATE members SET admin = 1 WHERE team = ? AND name_id = ?').bind(s.team, s.name.toLowerCase()), adminLog(db, s.team, s.name, 'set the first admin key', now)]);
           return json({ ok: true, admin: true, keySet: true });
         }
         if (tp === '/api/tadmin/elevate' && req.method === 'POST') {
@@ -419,19 +691,19 @@ export default {
           if (f && now - f.since < FAIL_WINDOW && f.n >= MAX_FAILS) return json({ error: 'Too many wrong tries. Wait 15 minutes and try again.' }, 429);
           const b = await rb();
           if (!trow.admin_key) return json({ error: 'This team has no admin key yet.', needsKey: true }, 409);
-          if (!(await same(String(b.key || ''), trow.admin_key))) { await bumpFail(db, ip, f, now); return json({ error: 'Wrong admin key.' }, 401); }
-          await db.batch([db.prepare('UPDATE sessions SET admin = 1 WHERE sid = ?').bind(req.headers.get('authorization').slice(7)), db.prepare('UPDATE members SET admin = 1 WHERE team = ? AND name_id = ?').bind(s.team, s.name.toLowerCase()), ...(f ? [db.prepare('DELETE FROM fails WHERE ip = ?').bind(ip)] : [])]);
+          if (!(await same(String(b.key || ''), (await unseal(env, trow.admin_key, 'teams.admin_key:' + s.team)) ?? rid()))) { await bumpFail(db, ip, f, now); return json({ error: 'Wrong admin key.' }, 401); }
+          await db.batch([db.prepare('UPDATE sessions SET admin = 1 WHERE sid = ?').bind(s.sidKey), db.prepare('UPDATE members SET admin = 1 WHERE team = ? AND name_id = ?').bind(s.team, s.name.toLowerCase()), ...(f ? [db.prepare('DELETE FROM fails WHERE ip = ?').bind(ip)] : [])]);
           return json({ ok: true, admin: true });
         }
         if (!isAdm(s)) return ADMIN_ONLY();
         if (tp === '/api/tadmin/key') {
-          if (req.method === 'GET') return json({ key: trow.admin_key });
+          if (req.method === 'GET') return json({ key: await unseal(env, trow.admin_key, 'teams.admin_key:' + s.team) });
           if (req.method === 'POST') {
             const b = await rb();
             if (!validKey(b.key)) return json({ error: 'The admin key needs 6 to 64 characters with no spaces.' }, 400);
             await db.batch([
-              db.prepare('UPDATE teams SET admin_key = ? WHERE team = ?').bind(b.key, s.team),
-              db.prepare('UPDATE sessions SET admin = 0 WHERE team = ? AND sid <> ?').bind(s.team, req.headers.get('authorization').slice(7)),
+              db.prepare('UPDATE teams SET admin_key = ? WHERE team = ?').bind(await seal(env, b.key, 'teams.admin_key:' + s.team), s.team),
+              db.prepare('UPDATE sessions SET admin = 0 WHERE team = ? AND sid <> ?').bind(s.team, s.sidKey),
               adminLog(db, s.team, s.name, 'changed the admin key', now),
             ]);
             return json({ ok: true });
@@ -445,6 +717,15 @@ export default {
           await db.batch([
             ...pages.map(pg => db.prepare('INSERT INTO team_locks (team, page, locked) VALUES (?, ?, ?) ON CONFLICT(team, page) DO UPDATE SET locked = excluded.locked').bind(s.team, pg, on)),
             adminLog(db, s.team, s.name, (on ? 'locked ' : 'unlocked ') + (pages.length > 1 ? 'all pages' : 'the ' + pages[0] + ' page'), now),
+          ]);
+          return json({ ok: true, locks: await locksFor(db, s.team) });
+        }
+        if (tp === '/api/tadmin/feature' && req.method === 'POST') {
+          const b = await rb();
+          if (typeof b.feature !== 'string' || !Object.hasOwn(FEATURE_NAMES, b.feature)) return json({ error: 'Unknown feature.' }, 400);
+          await db.batch([
+            db.prepare('INSERT INTO team_locks (team, page, locked) VALUES (?, ?, ?) ON CONFLICT(team, page) DO UPDATE SET locked = excluded.locked').bind(s.team, 'feat:' + b.feature, b.off ? 1 : 0),
+            adminLog(db, s.team, s.name, (b.off ? 'turned off ' : 'allowed ') + FEATURE_NAMES[b.feature] + ' for the whole team', now),
           ]);
           return json({ ok: true, locks: await locksFor(db, s.team) });
         }
@@ -464,7 +745,7 @@ export default {
           return json({ ok: true });
         }
         if (tp === '/api/tadmin/signout-all' && req.method === 'POST') {
-          const me = req.headers.get('authorization').slice(7);
+          const me = s.sidKey;
           const r = await db.prepare('DELETE FROM sessions WHERE team = ? AND sid <> ?').bind(s.team, me).run();
           await adminLog(db, s.team, s.name, 'signed out all other devices (' + (r.meta.changes || 0) + ')', now).run();
           return json({ ok: true, devices: r.meta.changes || 0 });
@@ -474,9 +755,10 @@ export default {
 
       const px = /^\/api\/proxy\/(tba|nexus)(\/[a-z0-9_\/]+)$/.exec(url.pathname);
       if (px && req.method === 'GET') return await proxyGet(env, s.team, px[1], px[2]);
+      if (url.pathname === '/api/practice' && req.method === 'GET') return await practiceGet(env, url, s.team);
 
       if (url.pathname === '/api/logout' && req.method === 'POST') {
-        await env.DB.prepare('DELETE FROM sessions WHERE sid = ?').bind(req.headers.get('authorization').slice(7)).run();
+        await env.DB.prepare('DELETE FROM sessions WHERE sid = ?').bind(s.sidKey).run();
         return json({ ok: true });
       }
 
@@ -490,10 +772,10 @@ export default {
         const q = [
           env.DB.prepare('SELECT k, v, ts, ver, by_name FROM team_data WHERE team = ? AND ts > ? ORDER BY ts').bind(s.team, since),
           lastAct
-            ? env.DB.prepare('SELECT id, ts, name, k, text FROM activity WHERE team = ? AND id > ? AND k <> ? ORDER BY id LIMIT 40').bind(s.team, lastAct, LIVE_KEY)
+            ? env.DB.prepare('SELECT id, ts, name, k, text FROM activity WHERE team = ? AND id > ? AND k <> ? AND text NOT LIKE \'%: changed key\' ORDER BY id LIMIT 40').bind(s.team, lastAct, LIVE_KEY)
             : env.DB.prepare('SELECT MAX(id) AS id FROM activity WHERE team = ?').bind(s.team),
           // "who is online and where": only written when something changed or a minute has passed
-          env.DB.prepare('INSERT INTO presence (team, name_id, name, seen, view, role) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(team, name_id) DO UPDATE SET seen = excluded.seen, view = excluded.view, name = excluded.name, role = excluded.role WHERE presence.seen < excluded.seen - 55000 OR presence.view <> excluded.view OR presence.role IS NOT excluded.role').bind(s.team, pkey, s.name, now, view, role),
+          env.DB.prepare('INSERT INTO presence (team, name_id, name, seen, view, role) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(team, name_id) DO UPDATE SET seen = excluded.seen, view = excluded.view, name = excluded.name, role = excluded.role WHERE presence.seen < excluded.seen - 25000 OR presence.view <> excluded.view OR presence.role IS NOT excluded.role').bind(s.team, pkey, s.name, now, view, role),
           pitQuery(env.DB, s.team),
           env.DB.prepare('SELECT page FROM team_locks WHERE team = ? AND locked = 1').bind(s.team),
           env.DB.prepare('SELECT admin_key IS NOT NULL AS ks FROM teams WHERE team = ?').bind(s.team),
@@ -516,7 +798,7 @@ export default {
       if (url.pathname === '/api/team' && req.method === 'GET') {
         const r = await env.DB.batch([
           env.DB.prepare('SELECT name_id, name, view, seen, role FROM presence WHERE team = ? AND seen > ? ORDER BY name').bind(s.team, now - 150000),
-          env.DB.prepare('SELECT id, ts, name, k, text FROM activity WHERE team = ? AND k <> ? ORDER BY id DESC LIMIT 40').bind(s.team, LIVE_KEY),
+          env.DB.prepare('SELECT id, ts, name, k, text FROM activity WHERE team = ? AND k <> ? AND text NOT LIKE \'%: changed key\' ORDER BY id DESC LIMIT 40').bind(s.team, LIVE_KEY),
           pitQuery(env.DB, s.team),
           membersQuery(env.DB, s.team, now),
         ]);
@@ -631,7 +913,7 @@ export default {
       if (url.pathname === '/api/history' && req.method === 'GET') {
         const limit = Math.min(100, Math.max(1, +url.searchParams.get('limit') || 50)), bid = Math.max(0, +url.searchParams.get('before_id') || 0);
         const adm = isAdm(s);
-        const r = await env.DB.prepare('SELECT id, ts, name, k, text, ("before" IS NOT NULL AND "after" IS NOT NULL) AS u, undone FROM activity WHERE team = ? AND k <> ? AND (? = 0 OR id < ?) ORDER BY id DESC LIMIT ?').bind(s.team, LIVE_KEY, bid, bid, limit).all();
+        const r = await env.DB.prepare('SELECT id, ts, name, k, text, ("before" IS NOT NULL AND "after" IS NOT NULL) AS u, undone FROM activity WHERE team = ? AND k <> ? AND text NOT LIKE \'%: changed key\' AND (? = 0 OR id < ?) ORDER BY id DESC LIMIT ?').bind(s.team, LIVE_KEY, bid, bid, limit).all();
         return json({ rows: r.results.map(x => ({ id: x.id, ts: x.ts, name: x.name, k: x.k, text: x.text, undoable: !!x.u && !x.undone && SHARED_KEYS.has(x.k) && (adm || x.name === s.name), mine: x.name === s.name, undone: x.undone || null })), admin: adm, now });
       }
       { const hm = /^\/api\/history\/(\d{1,12})$/.exec(url.pathname);
@@ -647,7 +929,8 @@ export default {
         let b; try { b = await req.json(); } catch { return json({ error: 'Bad request.' }, 400); }
         if (!SHARED_KEYS.has(b.key) || typeof b.value !== 'string') return json({ error: 'Not a saved item.' }, 400);
         if (b.value.length > MAX_VALUE) return json({ error: 'Too big to save.' }, 413);
-        const base = Math.max(0, +b.base | 0), live = b.key === LIVE_KEY, note = live ? '' : String(b.note || '').slice(0, 220);
+        const base = Math.max(0, +b.base | 0), live = b.key === LIVE_KEY, note0 = String(b.note || '').slice(0, 220);
+        const note = live ? (/^Event replay: skipped from [\w -]{1,40} to [\w -]{1,40}$/.test(note0) ? note0 : '') : /: changed key$/.test(note0) ? '' : note0;   // a match simply passing is not a change anybody made
         const undo = Math.max(0, +b.undo | 0);
         if (!isAdm(s)) {   // locked pages are read-only for non-admins; undoing someone else's change is admin-only. Both checked before anything is written.
           const pg = KEY_PAGE[b.key];
@@ -662,6 +945,7 @@ export default {
           let nv = null, ov = null;
           try { nv = JSON.parse(b.value); } catch {}
           try { ov = JSON.parse(cur0.v); } catch {}
+          if (nv && ov && nv.frcTok === undefined && ov.frcTok) { nv.frcUser = ov.frcUser; nv.frcTok = ov.frcTok; b.value = JSON.stringify(nv); }   // a page from before this setting existed must not wipe it
           if (nv && (nv.key === VIA_SERVER || nv.nexus === VIA_SERVER)) {
             for (const f of ['key', 'nexus']) if (nv[f] === VIA_SERVER) nv[f] = (ov && ov[f]) || '';
             if (!nv.tpw && ov && ov.tpw) nv.tpw = ov.tpw;
@@ -675,7 +959,7 @@ export default {
         if (note) {   // what it looked like before and after is kept (small items only) so a teammate can undo this change later
           const was = cur0 ? cur0.v : base === 0 && typeof b.prev === 'string' ? b.prev : null;   // a first save may say what it started from (the built-in default)
           const keep = !live && was !== null && was.length <= UNDO_MAX && b.value.length <= UNDO_MAX;
-          stmts.push(env.DB.prepare('INSERT INTO activity (team, ts, name, k, text, "before", "after") SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() > 0').bind(s.team, now, s.name, b.key, note, keep ? was : null, keep ? b.value : null));
+          stmts.push(env.DB.prepare('INSERT INTO activity (team, ts, name, k, text, "before", "after") SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() > 0').bind(s.team, now, s.name, live ? 'replay' : b.key, note, keep ? was : null, keep ? b.value : null));
         }
         const r = await env.DB.batch(stmts);
         if (!r[0].meta.changes) return conflict(await env.DB.prepare('SELECT v, ts, ver FROM team_data WHERE team = ? AND k = ?').bind(s.team, b.key).first());   // lost a race with another save
@@ -697,6 +981,8 @@ export default {
         return r.error ? json({ error: r.error }, 502) : json({ csv: r.csv });
       }
 
+      if (url.pathname === '/api/fieldscout') return await fieldScout(req, env, url, s);
+
       // Purple Warehouse: this server signs in for the team and passes the shared scouting table along
       if (url.pathname === '/api/tpw/login') {
         if (req.method === 'GET') {
@@ -704,7 +990,7 @@ export default {
           if (r) return json({ connected: true, by: r.set_by, at: r.set_at });
           // nothing saved: many teams use the same access token here as in Purple Warehouse, so try the team's login token
           const t = await env.DB.prepare('SELECT token FROM teams WHERE team = ?').bind(s.team).first();
-          const chk = t ? await tpwGet(env, `/api/v1/scouting/events/${new Date().getFullYear()}`, s.team, t.token, 600) : { ok: false };
+          const chk = t ? await tpwGet(env, `/api/v1/scouting/events/${new Date().getFullYear()}`, s.team, await unseal(env, t.token, 'teams.token:' + s.team), 600) : { ok: false };
           return json(chk.ok ? { connected: true, auto: true } : { connected: false });
         }
         if (req.method === 'DELETE') {
@@ -717,7 +1003,7 @@ export default {
           if (!token || token.length > 300) return json({ error: 'Paste your team\'s Purple Warehouse access token.' }, 400);
           const chk = await tpwGet(env, `/api/v1/scouting/events/${new Date().getFullYear()}`, s.team, token);   // try it before saving
           if (!chk.ok) return json({ error: chk.error }, 400);
-          await env.DB.prepare('INSERT INTO tpw_login (team, token, set_by, set_at) VALUES (?, ?, ?, ?) ON CONFLICT(team) DO UPDATE SET token = excluded.token, set_by = excluded.set_by, set_at = excluded.set_at').bind(s.team, token, s.name, now).run();
+          await env.DB.prepare('INSERT INTO tpw_login (team, token, set_by, set_at) VALUES (?, ?, ?, ?) ON CONFLICT(team) DO UPDATE SET token = excluded.token, set_by = excluded.set_by, set_at = excluded.set_at').bind(s.team, await seal(env, token, 'tpw_login.token:' + s.team), s.name, now).run();
           return json({ ok: true, connected: true, by: s.name, at: now });
         }
       }
@@ -726,7 +1012,8 @@ export default {
         const ev = String(url.searchParams.get('event') || '').toLowerCase();
         if (!/^\d{4}[a-z0-9]{1,20}$/.test(ev)) return json({ error: 'Bad event key.' }, 400);
         let r = await env.DB.prepare('SELECT token FROM tpw_login WHERE team = ?').bind(s.team).first(), auto = false;
-        if (!r) { r = await env.DB.prepare('SELECT token FROM teams WHERE team = ?').bind(s.team).first(); auto = true; }   // same token as our site login, if the team uses one for both
+        if (r) r.token = await unseal(env, r.token, 'tpw_login.token:' + s.team);
+        else { r = await env.DB.prepare('SELECT token FROM teams WHERE team = ?').bind(s.team).first(); auto = true; if (r) r.token = await unseal(env, r.token, 'teams.token:' + s.team); }   // same token as our site login, if the team uses one for both
         if (!r) return json({ error: 'Purple Warehouse is not connected for your team yet (Settings > Keys).', off: true }, 404);
         const got = await tpwGet(env, `/api/v1/scouting/entry/data/event/${ev}/csv`, s.team, r.token, 45);
         if (!got.ok) return auto ? json({ error: 'Purple Warehouse is not connected for your team yet (Settings > Keys).', off: true }, 404) : json({ error: got.error }, 502);
@@ -738,5 +1025,5 @@ export default {
     } catch (e) {
       return json({ error: 'Server error: ' + (e && e.message || e) }, 500);
     }
-  },
-};
+  }
+}
